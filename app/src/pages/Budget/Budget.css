@@ -139,6 +139,7 @@
   color: var(--quiet);
 }
 .bg-paycheck.is-received .bg-paid { color: var(--ink); }
+.bg-paycheck .is-uncounted { text-decoration: line-through; }
 
 .bg-income > input {
   border: none;

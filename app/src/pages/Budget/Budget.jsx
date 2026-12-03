@@ -33,6 +33,25 @@ function shortDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const signed = (n) => `${n < 0 ? "−" : "+"}${money.format(Math.abs(n))}`;
+const sumCents = (list) => list.reduce((c, x) => c + Math.round(x.amount * 100), 0) / 100;
+
+// A month's income: its deposits and transfers (paychecks that came in,
+// transfers, refunds), plus paychecks still to come that aren't checked off.
+// Today's counts as still to come until it's checked off. A month with
+// neither deposits nor paychecks uses the typed-in amount.
+function incomeOf(data) {
+  if (!data.money.length && !data.paychecks?.length) return { total: data.income, typed: true };
+  const upcoming = (data.paychecks || []).filter((p) => !p.received && p.date >= today());
+  const deposits = sumCents(data.money);
+  return { total: Math.round((deposits + sumCents(upcoming)) * 100) / 100, deposits, upcoming };
+}
+
 function defaultDate(month) {
   const day = String(new Date().getDate()).padStart(2, "0");
   return month === currentMonth() ? `${month}-${day}` : `${month}-01`;
@@ -343,8 +362,7 @@ function BudgetApp({ token, onSignOut }) {
 
 function MoneyList({ items, month, onDelete }) {
   if (!items?.length) return null;
-  const net = items.reduce((s, i) => s + i.amount, 0);
-  const signed = (n) => `${n < 0 ? "−" : "+"}${money.format(Math.abs(n))}`;
+  const net = sumCents(items);
 
   return (
     <section className="bg-ledger bg-money">
@@ -388,7 +406,8 @@ function Equation({ data, onIncome, onReceived }) {
   }, [data]);
 
   const spent = terms.reduce((s, t) => s + t.amount, 0);
-  const left = data.income - spent;
+  const income = incomeOf(data);
+  const left = income.total - spent;
 
   const slices = [...terms];
   if (left > 0) slices.push({ key: "left", color: BALANCE_COLOR, name: "Balance", amount: left });
@@ -398,23 +417,35 @@ function Equation({ data, onIncome, onReceived }) {
       <div className="bg-receipt">
         <div className="bg-receipt-row">
           <span>Income</span>
-          {/* Months with paychecks add them up; any other month takes a typed amount. */}
-          {data.paychecks?.length ? (
-            <span className="bg-amount">{money.format(data.income)}</span>
-          ) : (
+          {income.typed ? (
             <IncomeInput income={data.income} onSave={onIncome} />
+          ) : (
+            <span className="bg-amount">{money.format(income.total)}</span>
           )}
         </div>
-        {data.paychecks?.map((p) => (
-          <div className={`bg-receipt-row bg-paycheck ${p.received ? "is-received" : ""}`} key={p.date}>
-            <label className="bg-paid">
-              <input type="checkbox" checked={p.received} onChange={() => onReceived(p.date, !p.received)} />
-              Paycheck, {shortDate(p.date)}
-              {!p.received && <span className="bg-quiet"> (not received yet)</span>}
-            </label>
-            <span className="bg-amount">{money.format(p.amount)}</span>
+        {!income.typed && (
+          <div className="bg-receipt-row bg-paycheck">
+            <span>Deposits &amp; transfers</span>
+            <span className="bg-amount">{signed(income.deposits)}</span>
           </div>
-        ))}
+        )}
+        {data.paychecks?.map((p) => {
+          // Only paychecks still to come count; one that came in is in the deposits.
+          const counted = !income.typed && income.upcoming.includes(p);
+          const note = p.received ? "in deposits" : counted ? "expected" : "not counted";
+          return (
+            <div className={`bg-receipt-row bg-paycheck ${p.received ? "is-received" : ""}`} key={p.date}>
+              <label className="bg-paid">
+                <input type="checkbox" checked={p.received} onChange={() => onReceived(p.date, !p.received)} />
+                Paycheck, {shortDate(p.date)}
+                <span className="bg-quiet"> ({note})</span>
+              </label>
+              <span className={`bg-amount ${counted ? "" : "is-uncounted"}`}>
+                {counted ? signed(p.amount) : money.format(p.amount)}
+              </span>
+            </div>
+          );
+        })}
         {terms.map((t) => (
           <div className="bg-receipt-row" key={t.key}>
             <span className="bg-receipt-name">
