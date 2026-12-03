@@ -190,35 +190,35 @@ function describe(t) {
   const raw = t.raw.replace(/\s+/g, " ").trim();
   let m;
 
-  if (/^Foreign Exch Rt ADJ Fee/.test(raw)) {
-    return { kind: "fxfee", name: cleanMerchant(raw.replace(/^Foreign Exch Rt ADJ Fee (\d{2}\/\d{2} )?/, "")) };
+  if (/^Foreign Exch Rt ADJ Fee/i.test(raw)) {
+    return { kind: "fxfee", name: cleanMerchant(raw.replace(/^Foreign Exch Rt ADJ Fee (\d{2}\/\d{2} )?/i, "")) };
   }
   // "Online Transfer To Chk ...1234", "Online Transfer To Sav ...2051", "Transfer From Chk Xxxxx1058"
-  if ((m = raw.match(/^(?:\d{2}\/\d{2} )?(?:Online )?Transfer (To|From) (Chk|Sav) \S*?(\d{4})\b/))) {
-    const account = m[2] === "Sav" ? "savings" : "checking";
+  if ((m = raw.match(/^(?:\d{2}\/\d{2} )?(?:Online )?Transfer (To|From) (Chk|Sav) \S*?(\d{4})\b/i))) {
+    const account = m[2].toLowerCase() === "sav" ? "savings" : "checking";
     return { kind: "money", name: `Transfer ${m[1].toLowerCase()} ${account} ...${m[3]}` };
   }
   if (t.amount > 0) {
-    if (/^Remote Online Deposit/.test(raw)) return { kind: "money", name: "Mobile deposit" };
-    if (/^Venmo Cashout/.test(raw)) return { kind: "money", name: "Venmo cashout" };
-    if (/Refund$/.test(raw) || /^CR Due To/.test(raw)) return { kind: "money", name: "Refund from Chase" };
-    if ((m = raw.match(/^Card Purchase Return (?:\d{2}\/\d{2} )?(.*)/))) {
+    if (/^Remote Online Deposit/i.test(raw)) return { kind: "money", name: "Mobile deposit" };
+    if (/^Venmo Cashout/i.test(raw)) return { kind: "money", name: "Venmo cashout" };
+    if (/Refund$/i.test(raw) || /^CR Due To/i.test(raw)) return { kind: "money", name: "Refund from Chase" };
+    if ((m = raw.match(/^Card Purchase Return (?:\d{2}\/\d{2} )?(.*)/i))) {
       return { kind: "money", name: `Refund from ${cleanMerchant(m[1])}` };
     }
-    return { kind: "money", name: raw.replace(/\s(PPD|Web) ID:.*$/, "").trim() };
+    return { kind: "money", name: raw.replace(/\s(PPD|Web) ID:.*$/i, "").trim() };
   }
 
-  if (/^Non-Chase ATM Fee/.test(raw)) return { kind: "expense", name: "ATM fee" };
+  if (/^Non-Chase ATM Fee/i.test(raw)) return { kind: "expense", name: "ATM fee" };
   // Payments to people (share: false) never count toward the shared merchant list.
-  if (/^Non-Chase ATM Withdraw/.test(raw)) return { kind: "expense", name: "ATM withdrawal", share: false };
-  if (/^Monthly Service Fee/.test(raw)) return { kind: "expense", name: "Monthly service fee" };
-  if ((m = raw.match(/^Zelle Payment To (.+?) \S+$/))) return { kind: "expense", name: `Zelle to ${m[1]}`, share: false };
-  if (/^Venmo Payment/.test(raw)) return { kind: "expense", name: "Venmo payment", share: false };
-  if ((m = raw.match(/^(?:\d{2}\/\d{2} )?Online Payment \d+ To (.+)$/))) return { kind: "expense", name: m[1], share: false };
-  if (/^Dept Education Student Ln/.test(raw)) return { kind: "expense", name: "Student loan" };
+  if (/^Non-Chase ATM Withdraw/i.test(raw)) return { kind: "expense", name: "ATM withdrawal", share: false };
+  if (/^Monthly Service Fee/i.test(raw)) return { kind: "expense", name: "Monthly service fee" };
+  if ((m = raw.match(/^Zelle Payment To (.+?) \S+$/i))) return { kind: "expense", name: `Zelle to ${m[1]}`, share: false };
+  if (/^Venmo Payment/i.test(raw)) return { kind: "expense", name: "Venmo payment", share: false };
+  if ((m = raw.match(/^(?:\d{2}\/\d{2} )?Online Payment \d+ To (.+)$/i))) return { kind: "expense", name: m[1], share: false };
+  if (/^Dept Education Student Ln/i.test(raw)) return { kind: "expense", name: "Student loan" };
 
-  const merchant = raw.replace(/^(Recurring )?Card Purchase( With Pin)?\s*/, "").replace(/^\d{2}\/\d{2}\s+/, "");
-  return { kind: "expense", name: cleanMerchant(merchant.replace(/\s(PPD|Web) ID:.*$/, "")) };
+  const merchant = raw.replace(/^(Recurring )?Card Purchase( With Pin)?\s*/i, "").replace(/^\d{2}\/\d{2}\s+/, "");
+  return { kind: "expense", name: cleanMerchant(merchant.replace(/\s(PPD|Web) ID:.*$/i, "")) };
 }
 
 // Short stable id for a statement line, so re-importing never duplicates it.
@@ -260,11 +260,12 @@ export async function toBudgetItems(statement) {
       name,
       share,
       merchant: name.toLowerCase(),
-      date: kind === "money" ? t.posted : spentOn(t),
+      date: kind === "money" ? t.posted : t.spent || spentOn(t),
       amount: Math.abs(t.amount),
       signed: t.amount,
-      chaseRecurring: /^Recurring Card Purchase/.test(t.raw),
-      fingerprints: [await fingerprint(`${key}#${n}`)],
+      chaseRecurring: /^Recurring Card Purchase/i.test(t.raw),
+      // Bank transactions bring their own; statement lines are hashed.
+      fingerprints: [t.fingerprint || (await fingerprint(`${key}#${n}`))],
     });
   }
 
@@ -286,5 +287,39 @@ export async function toBudgetItems(statement) {
   return {
     expenses: expenses.sort((a, b) => a.date.localeCompare(b.date)),
     money: items.filter((i) => i.kind === "money").map((i) => ({ ...i, amount: i.signed })),
+  };
+}
+
+// ── Bank sync → the same shape as a statement ─────────────────────────────────
+
+// Banks often send descriptions in capitals ("TRADER JOE S #69 CHICAGO IL").
+// Statements use title case, which the cleanup above expects. State codes stay
+// capitalized.
+function titleCase(text) {
+  if (/[a-z]/.test(text)) return text;
+  return text
+    .split(" ")
+    .map((w) => (STATES.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join(" ");
+}
+
+// Transactions from /bank (SimpleFIN) → what toBudgetItems takes. Each keeps
+// the fingerprint the server gave it, so importing marks it done.
+export function fromBank(transactions) {
+  const dates = transactions.map((t) => t.posted).sort();
+  return {
+    source: "bank",
+    start: dates[0],
+    end: dates[dates.length - 1],
+    count: transactions.length,
+    verified: null,
+    transactions: transactions.map((t) => ({
+      posted: t.posted,
+      spent: t.transacted || null,
+      raw: titleCase((t.description || t.payee || t.memo || "Unknown").replace(/\s+/g, " ").trim()),
+      amount: t.amount,
+      balance: null,
+      fingerprint: t.id,
+    })),
   };
 }

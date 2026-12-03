@@ -840,6 +840,50 @@ button.bg-name {
 .bg-sort-foot .bg-link:disabled { opacity: 0.4; cursor: default; }
 
 /* Narrow screens: the pile on top, categories in rows below it. */
+/* ── Bank sync ─────────────────────────────────────────────────────────────── */
+.bg-bank { align-self: stretch; margin-top: 0; }
+.bg-bank > p { margin: 8px 0; font-size: 13px; }
+.bg-bank a { color: var(--accent); }
+.bg-bank-from {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.bg-bank-from .bg-input { width: auto; }
+.bg-bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0;
+}
+.bg-bank-pending,
+.bg-bank-accounts { margin-top: 16px; }
+.bg-bank-pending > p,
+.bg-bank-accounts > p { margin: 0 0 4px; font-size: 13px; }
+.bg-bank-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.bg-bank-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-bank-off { align-self: stretch; margin: 0; font-size: 13px; }
+.bg-import-or {
+  align-self: stretch;
+  margin: 28px 0 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 15px;
+  font-weight: 600;
+}
+.bg-bank-new { font-weight: 600; }
+
 @media (max-width: 720px) {
   .bg-desk {
     display: flex;

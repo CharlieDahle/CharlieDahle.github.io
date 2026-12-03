@@ -68,7 +68,8 @@ function BudgetApp({ token, onSignOut }) {
   const [month, setMonth] = useState(currentMonth);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(null); // null, "pick", or "bank" (straight to bank transactions)
+  const [bank, setBank] = useState(null); // bank sync status and transactions waiting to import
   const [reloads, setReloads] = useState(0);
   const [lastImport, setLastImport] = useState(null);
   const [deletedCategory, setDeletedCategory] = useState(null); // what the last delete held, for Undo
@@ -102,6 +103,18 @@ function BudgetApp({ token, onSignOut }) {
       cancelled = true;
     };
   }, [month, request, reloads]);
+
+  // Bank sync status. A problem here never blocks the budget itself.
+  useEffect(() => {
+    let cancelled = false;
+    request("/bank")
+      .then((b) => !cancelled && setBank(b))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [request, reloads]);
+  const newFromBank = bank?.connected ? bank.transactions.length : 0;
 
   // Runs a save, applies the result locally, and shows any error.
   const mutate = async (fn) => {
@@ -207,8 +220,13 @@ function BudgetApp({ token, onSignOut }) {
             ← charliedahle.me
           </a>
           <span className="bg-top-actions">
-            <button className="bg-link" onClick={() => setImporting(true)} disabled={!data}>
-              Import statement
+            {newFromBank > 0 && (
+              <button className="bg-link bg-bank-new" onClick={() => setImporting("bank")} disabled={!data}>
+                Review {newFromBank} new
+              </button>
+            )}
+            <button className="bg-link" onClick={() => setImporting("pick")} disabled={!data}>
+              Import
             </button>
             <button className="bg-link" onClick={onSignOut}>
               Sign out
@@ -301,10 +319,13 @@ function BudgetApp({ token, onSignOut }) {
           recurring={data.recurring}
           categories={data.categories}
           request={request}
+          bank={bank}
+          onBankChange={setBank}
+          startWithBank={importing === "bank"}
           onCategoryAdded={(c) => setData((d) => ({ ...d, categories: [...d.categories, c] }))}
-          onClose={() => setImporting(false)}
+          onClose={() => setImporting(null)}
           onImported={(result) => {
-            setImporting(false);
+            setImporting(null);
             setLastImport(result);
             setReloads((n) => n + 1);
           }}

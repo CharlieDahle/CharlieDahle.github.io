@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { readPdf, parseStatement, toBudgetItems } from "./chaseStatement";
+import { readPdf, parseStatement, toBudgetItems, fromBank } from "./chaseStatement";
 import SortStack from "./SortStack";
+import BankSync from "./BankSync";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const cents = (n) => Math.round(n * 100);
@@ -58,7 +59,18 @@ function pileOf(rows, isRecurring) {
   return [...groups.values()].sort((a, b) => b.total - a.total);
 }
 
-export default function ImportStatement({ recurring, categories, request, onCategoryAdded, onImported, onUndone, onClose }) {
+export default function ImportStatement({
+  recurring,
+  categories,
+  request,
+  bank,
+  onBankChange,
+  startWithBank,
+  onCategoryAdded,
+  onImported,
+  onUndone,
+  onClose,
+}) {
   const [phase, setPhase] = useState("pick"); // pick → reading → sort → review → saving
   const [error, setError] = useState(null);
   const [statement, setStatement] = useState(null);
@@ -94,12 +106,16 @@ export default function ImportStatement({ recurring, categories, request, onCate
     return () => document.removeEventListener("keydown", onKey);
   }, [phase, onClose]);
 
-  const read = async (file) => {
-    if (!file) return;
+  // A statement PDF, or the transactions bank sync is holding. Either way the
+  // rest is the same: sort what isn't known yet, review, import.
+  const readPdfFile = (file) => file && load(async () => parseStatement(await readPdf(file)));
+  const readBank = () => load(async () => fromBank(bank.transactions));
+
+  const load = async (getStatement) => {
     setError(null);
     setPhase("reading");
     try {
-      const st = parseStatement(await readPdf(file));
+      const st = await getStatement();
       const items = await toBudgetItems(st);
       const all = [...items.expenses, ...items.money];
       const merchants = [...new Set(items.expenses.filter((e) => e.share).map((e) => e.merchant))];
@@ -134,10 +150,17 @@ export default function ImportStatement({ recurring, categories, request, onCate
       startSorting(newRows);
     } catch (e) {
       console.error(e);
-      setError(e.message || "Couldn't read that file.");
+      setError(e.message || "Couldn't read those transactions.");
       setPhase("pick");
     }
   };
+
+  // Opened from "Review new transactions": go straight to them.
+  useEffect(() => {
+    if (startWithBank && bank?.transactions?.length) readBank();
+    // Only when the window opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const updateDeposit = (key, patch) => setDeposits((ds) => ds.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -186,7 +209,7 @@ export default function ImportStatement({ recurring, categories, request, onCate
   // Everything the import will save, built from the choices on screen.
   const plan = () => {
     const out = {
-      label: `${longDate(statement.start)} to ${longDate(statement.end)}`,
+      label: `${statement.source === "bank" ? "Bank sync: " : ""}${longDate(statement.start)} to ${longDate(statement.end)}`,
       expenses: [],
       money: [],
       recurringUpdates: [],
@@ -250,7 +273,7 @@ export default function ImportStatement({ recurring, categories, request, onCate
     <div className="bg-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && phase !== "saving" && onClose()}>
       <div className="bg-modal" role="dialog" aria-modal="true" aria-labelledby="bg-import-title">
         <header className="bg-modal-head">
-          <h2 id="bg-import-title">Import a Chase statement</h2>
+          <h2 id="bg-import-title">Import transactions</h2>
           <button className="bg-link" onClick={onClose} disabled={phase === "saving"}>
             Close
           </button>
@@ -258,13 +281,15 @@ export default function ImportStatement({ recurring, categories, request, onCate
 
         {(phase === "pick" || phase === "reading") && (
           <div className="bg-import-pick">
+            <BankSync bank={bank} request={request} onChange={onBankChange} onReview={readBank} />
+            {bank?.connected && <h3 className="bg-import-or">Or import a Chase statement</h3>}
             <label className="bg-btn bg-file-btn">
               {phase === "reading" ? "Reading…" : "Choose statement PDF"}
               <input
                 type="file"
                 accept="application/pdf"
                 disabled={phase === "reading"}
-                onChange={(e) => read(e.target.files[0])}
+                onChange={(e) => readPdfFile(e.target.files[0])}
               />
             </label>
             {error && <p className="bg-error">{error}</p>}
@@ -321,7 +346,9 @@ export default function ImportStatement({ recurring, categories, request, onCate
             <div className="bg-modal-body">
               <p className="bg-import-summary">
                 {longDate(statement.start)} to {longDate(statement.end)}: {statement.count} transactions
-                {statement.verified ? (
+                {statement.source === "bank" ? (
+                  <span className="bg-quiet"> from bank sync.</span>
+                ) : statement.verified ? (
                   <span className="bg-quiet">, and every line adds up to the statement's balances.</span>
                 ) : (
                   <span className="bg-error">. Some lines don't add up to the statement's balances, so check the amounts.</span>
