@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { readPdf, parseStatement, toBudgetItems, fromBank } from "./chaseStatement";
 import SortStack from "./SortStack";
 import BankSync from "./BankSync";
+import ColumnHeads from "./ImportColumns";
+import { useColumns } from "./useColumns";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const cents = (n) => Math.round(n * 100);
@@ -59,6 +61,28 @@ function pileOf(rows, isRecurring) {
   return [...groups.values()].sort((a, b) => b.total - a.total);
 }
 
+const BANK_LABEL = "Bank sync: ";
+
+// [width key, header] for each review table.
+const CHARGE_COLUMNS = [
+  ["date", "Date"],
+  ["name", "Charge"],
+  ["recurring", "Recurring expense"],
+  ["amount", "Amount"],
+  ["resolve", "If it's different"],
+];
+const EXPENSE_COLUMNS = [
+  ["date", "Date"],
+  ["name", "Name"],
+  ["category", "Category"],
+  ["amount", "Amount"],
+];
+const MONEY_COLUMNS = [
+  ["date", "Date"],
+  ["name", "Name"],
+  ["amount", "Amount"],
+];
+
 export default function ImportStatement({
   recurring,
   categories,
@@ -81,6 +105,8 @@ export default function ImportStatement({
   const [confirming, setConfirming] = useState(null);
   const [pile, setPile] = useState([]); // charges to sort by hand
   const [sorted, setSorted] = useState([]); // for each sorted pile entry, the rows it changed
+  const columns = useColumns();
+  const [tab, setTab] = useState(bank?.connected === false ? "statement" : "bank"); // bank | statement
 
   useEffect(() => {
     request("/imports")
@@ -109,7 +135,8 @@ export default function ImportStatement({
   // A statement PDF, or the transactions bank sync is holding. Either way the
   // rest is the same: sort what isn't known yet, review, import.
   const readPdfFile = (file) => file && load(async () => parseStatement(await readPdf(file)));
-  const readBank = () => load(async () => fromBank(bank.transactions));
+  // Everything the automatic sync is holding, or just what a manual sync brought back.
+  const readBank = (transactions = bank.transactions) => load(async () => fromBank(transactions));
 
   const load = async (getStatement) => {
     setError(null);
@@ -209,7 +236,7 @@ export default function ImportStatement({
   // Everything the import will save, built from the choices on screen.
   const plan = () => {
     const out = {
-      label: `${statement.source === "bank" ? "Bank sync: " : ""}${longDate(statement.start)} to ${longDate(statement.end)}`,
+      label: `${statement.source === "bank" ? BANK_LABEL : ""}${longDate(statement.start)} to ${longDate(statement.end)}`,
       expenses: [],
       money: [],
       recurringUpdates: [],
@@ -263,6 +290,19 @@ export default function ImportStatement({
     }
   };
 
+  // Bank imports are saved with a "Bank sync: " label; everything else came from a statement.
+  const tabPast = past.filter((i) => i.label.startsWith(BANK_LABEL) === (tab === "bank"));
+
+  const chargeLayout = columns.layout(CHARGE_COLUMNS.map(([k]) => k));
+  const expenseLayout = columns.layout(
+    EXPENSE_COLUMNS.map(([k]) => k),
+    { check: true },
+  );
+  const moneyLayout = columns.layout(
+    MONEY_COLUMNS.map(([k]) => k),
+    { check: true },
+  );
+
   const counts = (() => {
     if (phase !== "review" && phase !== "saving") return null;
     const p = plan();
@@ -281,25 +321,54 @@ export default function ImportStatement({
 
         {(phase === "pick" || phase === "reading") && (
           <div className="bg-import-pick">
-            <BankSync bank={bank} request={request} onChange={onBankChange} onReview={readBank} />
-            {bank?.connected && <h3 className="bg-import-or">Or import a Chase statement</h3>}
-            <label className="bg-btn bg-file-btn">
-              {phase === "reading" ? "Reading…" : "Choose statement PDF"}
-              <input
-                type="file"
-                accept="application/pdf"
+            <div className="bg-tabs" role="tablist">
+              {[
+                ["bank", "Bank sync"],
+                ["statement", "Chase statement"],
+              ].map(([id, name]) => (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={tab === id}
+                  className={`bg-tab ${tab === id ? "is-active" : ""}`}
+                  disabled={phase === "reading"}
+                  onClick={() => {
+                    setTab(id);
+                    setError(null);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+
+            {tab === "bank" ? (
+              <BankSync
+                bank={bank}
+                request={request}
+                onChange={onBankChange}
+                onReview={readBank}
                 disabled={phase === "reading"}
-                onChange={(e) => readPdfFile(e.target.files[0])}
               />
-            </label>
+            ) : (
+              <label className="bg-btn bg-file-btn">
+                {phase === "reading" ? "Reading…" : "Choose statement PDF"}
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  disabled={phase === "reading"}
+                  onChange={(e) => readPdfFile(e.target.files[0])}
+                />
+              </label>
+            )}
             {error && <p className="bg-error">{error}</p>}
 
-            {past.length > 0 && (
+            {tabPast.length > 0 && (
               <section className="bg-import-section bg-past">
                 <h3>Past imports</h3>
-                {past.map((i) => (
+                {tabPast.map((i) => (
                   <div className="bg-past-row" key={i.id}>
-                    <span>{i.label}</span>
+                    <span>{i.label.replace(BANK_LABEL, "")}</span>
                     <span className="bg-quiet">
                       {i.expenses + i.money} items, imported{" "}
                       {new Date(i.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
@@ -360,45 +429,50 @@ export default function ImportStatement({
                 <section className="bg-import-section">
                   <h3>Recurring charges</h3>
                   <p className="bg-quiet">These are already counted by your monthly expenses, so they won't be added again.</p>
-                  {charges.map((row) => {
-                    const rec = recurringFor(row);
-                    const diff = cents(row.amount) - cents(rec.amount);
-                    return (
-                      <div className="bg-import-row is-charge" key={row.key}>
-                        <span className="bg-date">{shortDate(row.date)}</span>
-                        <span className="bg-import-name">{row.name}</span>
-                        <select
-                          className="bg-input"
-                          value={row.recurringId}
-                          aria-label="Recurring expense"
-                          onChange={(e) => update(row.key, { recurringId: e.target.value ? Number(e.target.value) : null })}
-                        >
-                          {recurring.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name}
-                            </option>
-                          ))}
-                          <option value="">Not recurring</option>
-                        </select>
-                        <span className="bg-amount">{money.format(row.amount)}</span>
-                        {diff === 0 ? (
-                          <span className="bg-quiet">Matches</span>
-                        ) : (
+                  <div className="bg-import-table">
+                    <ColumnHeads columns={CHARGE_COLUMNS} style={chargeLayout} onResize={columns.resize} />
+                    {charges.map((row) => {
+                      const rec = recurringFor(row);
+                      const diff = cents(row.amount) - cents(rec.amount);
+                      return (
+                        <div className="bg-import-row is-charge" key={row.key} style={chargeLayout}>
+                          <span className="bg-date">{shortDate(row.date)}</span>
+                          <span className="bg-import-name" title={row.name}>
+                            {row.name}
+                          </span>
                           <select
                             className="bg-input"
-                            value={row.resolve}
-                            aria-label="What to do about the different amount"
-                            onChange={(e) => update(row.key, { resolve: e.target.value })}
+                            value={row.recurringId}
+                            aria-label="Recurring expense"
+                            onChange={(e) => update(row.key, { recurringId: e.target.value ? Number(e.target.value) : null })}
                           >
-                            <option value="keep">Keep {money.format(rec.amount)}{diff > 0 ? ", ignore the rest" : ""}</option>
-                            {diff > 0 && <option value="extra">Keep {money.format(rec.amount)}, add the extra {money.format(diff / 100)}</option>}
-                            <option value="update">Change recurring to {money.format(row.amount)}</option>
-                            <option value="separate">Add as its own expense</option>
+                            {recurring.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                            <option value="">Not recurring</option>
                           </select>
-                        )}
-                      </div>
-                    );
-                  })}
+                          <span className="bg-amount">{money.format(row.amount)}</span>
+                          {diff === 0 ? (
+                            <span className="bg-quiet">Matches</span>
+                          ) : (
+                            <select
+                              className="bg-input"
+                              value={row.resolve}
+                              aria-label="What to do about the different amount"
+                              onChange={(e) => update(row.key, { resolve: e.target.value })}
+                            >
+                              <option value="keep">Keep {money.format(rec.amount)}{diff > 0 ? ", ignore the rest" : ""}</option>
+                              {diff > 0 && <option value="extra">Keep {money.format(rec.amount)}, add the extra {money.format(diff / 100)}</option>}
+                              <option value="update">Change recurring to {money.format(row.amount)}</option>
+                              <option value="separate">Add as its own expense</option>
+                            </select>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </section>
               )}
 
@@ -416,77 +490,85 @@ export default function ImportStatement({
                   )}
                 </h3>
                 {expenses.length === 0 && <p className="bg-quiet">No new expenses.</p>}
-                {expenses.map((row) => (
-                  <div className={`bg-import-row ${row.include ? "" : "is-off"}`} key={row.key}>
-                    <input
-                      type="checkbox"
-                      checked={row.include}
-                      aria-label={`Import ${row.name}`}
-                      onChange={(e) => update(row.key, { include: e.target.checked })}
-                    />
-                    <span className="bg-date">{shortDate(row.date)}</span>
-                    <input
-                      className="bg-input"
-                      value={row.name}
-                      aria-label="Name"
-                      onChange={(e) => update(row.key, { name: e.target.value })}
-                    />
-                    <select
-                      className={`bg-input ${row.category_id ? "" : "is-unlabeled"} ${row.guessed ? "is-guessed" : ""}`}
-                      value={row.category_id ?? ""}
-                      aria-label="Category"
-                      title={row.guessed ? "Sorted automatically" : undefined}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (v.startsWith("r:")) update(row.key, { recurringId: Number(v.slice(2)) });
-                        else update(row.key, { category_id: v ? Number(v) : null, guessed: false });
-                      }}
-                    >
-                      <option value="">General</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                      {recurring.length > 0 && (
-                        <optgroup label="It's a recurring expense">
-                          {recurring.map((r) => (
-                            <option key={r.id} value={`r:${r.id}`}>
-                              {r.name}
+                {expenses.length > 0 && (
+                  <div className="bg-import-table">
+                    <ColumnHeads columns={EXPENSE_COLUMNS} style={expenseLayout} check onResize={columns.resize} />
+                    {expenses.map((row) => (
+                      <div className={`bg-import-row ${row.include ? "" : "is-off"}`} key={row.key} style={expenseLayout}>
+                        <input
+                          type="checkbox"
+                          checked={row.include}
+                          aria-label={`Import ${row.name}`}
+                          onChange={(e) => update(row.key, { include: e.target.checked })}
+                        />
+                        <span className="bg-date">{shortDate(row.date)}</span>
+                        <input
+                          className="bg-input"
+                          value={row.name}
+                          aria-label="Name"
+                          onChange={(e) => update(row.key, { name: e.target.value })}
+                        />
+                        <select
+                          className={`bg-input ${row.category_id ? "" : "is-unlabeled"} ${row.guessed ? "is-guessed" : ""}`}
+                          value={row.category_id ?? ""}
+                          aria-label="Category"
+                          title={row.guessed ? "Sorted automatically" : undefined}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v.startsWith("r:")) update(row.key, { recurringId: Number(v.slice(2)) });
+                            else update(row.key, { category_id: v ? Number(v) : null, guessed: false });
+                          }}
+                        >
+                          <option value="">General</option>
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
                             </option>
                           ))}
-                        </optgroup>
-                      )}
-                    </select>
-                    <span className="bg-amount">{money.format(row.amount)}</span>
+                          {recurring.length > 0 && (
+                            <optgroup label="It's a recurring expense">
+                              {recurring.map((r) => (
+                                <option key={r.id} value={`r:${r.id}`}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        <span className="bg-amount">{money.format(row.amount)}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </section>
 
               {deposits.length > 0 && (
                 <section className="bg-import-section">
                   <h3>Deposits &amp; transfers</h3>
-                  {deposits.map((d) => (
-                    <div className={`bg-import-row is-money ${d.include ? "" : "is-off"}`} key={d.key}>
-                      <input
-                        type="checkbox"
-                        checked={d.include}
-                        aria-label={`Import ${d.name}`}
-                        onChange={(e) => updateDeposit(d.key, { include: e.target.checked })}
-                      />
-                      <span className="bg-date">{shortDate(d.date)}</span>
-                      <input
-                        className="bg-input"
-                        value={d.name}
-                        aria-label="Name"
-                        onChange={(e) => updateDeposit(d.key, { name: e.target.value })}
-                      />
-                      <span className="bg-amount">
-                        {d.amount > 0 ? "+" : "−"}
-                        {money.format(Math.abs(d.amount))}
-                      </span>
-                    </div>
-                  ))}
+                  <div className="bg-import-table">
+                    <ColumnHeads columns={MONEY_COLUMNS} style={moneyLayout} check onResize={columns.resize} />
+                    {deposits.map((d) => (
+                      <div className={`bg-import-row is-money ${d.include ? "" : "is-off"}`} key={d.key} style={moneyLayout}>
+                        <input
+                          type="checkbox"
+                          checked={d.include}
+                          aria-label={`Import ${d.name}`}
+                          onChange={(e) => updateDeposit(d.key, { include: e.target.checked })}
+                        />
+                        <span className="bg-date">{shortDate(d.date)}</span>
+                        <input
+                          className="bg-input"
+                          value={d.name}
+                          aria-label="Name"
+                          onChange={(e) => updateDeposit(d.key, { name: e.target.value })}
+                        />
+                        <span className="bg-amount">
+                          {d.amount > 0 ? "+" : "−"}
+                          {money.format(Math.abs(d.amount))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </section>
               )}
             </div>

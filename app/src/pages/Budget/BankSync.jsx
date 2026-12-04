@@ -7,37 +7,22 @@ function shortDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function today() {
+function isoDay(offset = 0) {
   const d = new Date();
+  d.setDate(d.getDate() + offset);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function ago(when) {
-  if (!when) return "never";
-  const minutes = Math.round((Date.now() - new Date(when).getTime()) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  return new Date(when).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-// Bank sync through SimpleFIN (set up on the server), and what's waiting to import.
-export default function BankSync({ bank, request, onChange, onReview }) {
-  const [busy, setBusy] = useState(null); // "sync" | "settings"
+// Bank sync through SimpleFIN (set up on the server). The server syncs on its
+// own every few hours; this is the manual way: pick accounts and a start date,
+// sync, and review what came back. onReview takes the transactions to review,
+// or nothing for everything the automatic sync is holding.
+export default function BankSync({ bank, request, onChange, onReview, disabled }) {
+  const [chosen, setChosen] = useState(null); // account ids; null until touched, meaning the saved selection
+  const [start, setStart] = useState(null); // YYYY-MM-DD; null until touched, meaning yesterday
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
-
-  const run = async (what, fn) => {
-    setError(null);
-    setBusy(what);
-    try {
-      onChange(await fn());
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(null);
-    }
-  };
+  const [note, setNote] = useState(null);
 
   if (!bank) return null;
   if (!bank.connected) {
@@ -48,38 +33,101 @@ export default function BankSync({ bank, request, onChange, onReview }) {
     );
   }
 
-  const count = bank.transactions.length;
-  const toggleAccount = (id, on) => {
-    const ids = bank.accounts.filter((a) => (a.id === id ? on : a.selected)).map((a) => a.id);
-    run("settings", () => request("/bank/settings", "PUT", { accounts: ids }));
+  const accounts = chosen ?? new Set(bank.accounts.filter((a) => a.selected).map((a) => a.id));
+  const from = start ?? [isoDay(-1), bank.earliest_from].sort().at(-1);
+  const validFrom = !!from && from >= bank.earliest_from && from <= isoDay();
+  const ready = accounts.size > 0 && validFrom && !syncing && !disabled;
+  const waiting = bank.transactions.length;
+
+  const toggle = (id, on) => {
+    const next = new Set(accounts);
+    if (on) next.add(id);
+    else next.delete(id);
+    setChosen(next);
+  };
+
+  const syncNow = async () => {
+    setError(null);
+    setNote(null);
+    setSyncing(true);
+    try {
+      const b = await request("/bank/sync", "POST", { accounts: [...accounts], start: from });
+      onChange(b);
+      const found = b.transactions.filter((t) => accounts.has(t.account_id) && t.posted >= from);
+      if (found.length) onReview(found);
+      else setNote(`Nothing new since ${shortDate(from)}.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   return (
     <section className="bg-import-section bg-bank">
-      <h3>Bank sync</h3>
-      <p className="bg-quiet">
-        Synced {ago(bank.last_synced_at)}
-        {bank.syncing && ", syncing now"}. It checks every few hours; SimpleFIN gets new transactions from the bank about once a
-        day.
-      </p>
       {bank.last_error && <p className="bg-error">{bank.last_error}</p>}
 
-      <div className="bg-bank-actions">
-        {count > 0 ? (
-          <button className="bg-btn" onClick={onReview}>
-            Review {count} new transaction{count === 1 ? "" : "s"}
+      {waiting > 0 && (
+        <div className="bg-bank-waiting">
+          <span>
+            {waiting} transaction{waiting === 1 ? "" : "s"} from the automatic sync {waiting === 1 ? "is" : "are"} waiting.
+          </span>
+          <button className="bg-link" disabled={syncing || disabled} onClick={() => onReview()}>
+            Review
           </button>
-        ) : (
-          <span className="bg-quiet">Nothing new to import.</span>
-        )}
-        <button className="bg-link" disabled={!!busy} onClick={() => run("sync", () => request("/bank/sync", "POST"))}>
-          {busy === "sync" ? "Syncing…" : "Sync now"}
-        </button>
+        </div>
+      )}
+
+      <div className="bg-bank-card">
+        <div className="bg-bank-accounts" role="group" aria-label="Accounts to sync">
+          {bank.accounts.length > 0 ? (
+            bank.accounts.map((a) => (
+              <label className={`bg-bank-chip ${accounts.has(a.id) ? "is-on" : ""}`} key={a.id}>
+                <input
+                  type="checkbox"
+                  checked={accounts.has(a.id)}
+                  disabled={syncing || disabled}
+                  onChange={(e) => toggle(a.id, e.target.checked)}
+                />
+                <span className="bg-bank-chip-name">
+                  {a.name}
+                  {a.bank && <span className="bg-quiet"> · {a.bank}</span>}
+                </span>
+                {a.balance !== null && <span className="bg-quiet">{money.format(a.balance)}</span>}
+              </label>
+            ))
+          ) : (
+            <p className="bg-quiet">No accounts yet. They show up after the first automatic sync.</p>
+          )}
+        </div>
+
+        <div className="bg-bank-card-foot">
+          <label className="bg-bank-from">
+            <span className="bg-quiet">Starting from</span>
+            <input
+              type="date"
+              className="bg-input"
+              value={from}
+              min={bank.earliest_from}
+              max={isoDay()}
+              disabled={syncing || disabled}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <button className="bg-btn" disabled={!ready} onClick={syncNow}>
+            {syncing ? "Syncing…" : "Sync transactions"}
+          </button>
+        </div>
       </div>
+      {note && <p className="bg-quiet">{note}</p>}
+      {error && <p className="bg-error">{error}</p>}
 
       {bank.pending.length > 0 && (
-        <div className="bg-bank-pending">
-          <p className="bg-quiet">Pending, and not counted until they post:</p>
+        <details className="bg-bank-pending">
+          <summary>
+            {bank.pending.length} pending
+            <span className="bg-quiet">· not counted until they post</span>
+          </summary>
           {bank.pending.map((t) => (
             <div className="bg-bank-row" key={t.id}>
               <span className="bg-date">{shortDate(t.transacted || t.posted)}</span>
@@ -87,50 +135,8 @@ export default function BankSync({ bank, request, onChange, onReview }) {
               <span className="bg-amount">{money.format(t.amount)}</span>
             </div>
           ))}
-        </div>
+        </details>
       )}
-
-      {bank.accounts.length > 0 && (
-        <div className="bg-bank-accounts">
-          <p className="bg-quiet">Accounts to sync:</p>
-          {bank.accounts.map((a) => (
-            <label className="bg-bank-row" key={a.id}>
-              <input
-                type="checkbox"
-                checked={a.selected}
-                disabled={!!busy}
-                onChange={(e) => toggleAccount(a.id, e.target.checked)}
-              />
-              <span className="bg-bank-desc">
-                {a.name}
-                {a.bank && <span className="bg-quiet"> · {a.bank}</span>}
-              </span>
-              {a.balance !== null && <span className="bg-amount bg-quiet">{money.format(a.balance)}</span>}
-            </label>
-          ))}
-        </div>
-      )}
-
-      <label className="bg-bank-from">
-        <span className="bg-quiet">Import transactions from</span>
-        <input
-          type="date"
-          className="bg-input"
-          value={bank.sync_from}
-          min={bank.earliest_from}
-          max={today()}
-          disabled={!!busy}
-          onChange={(e) => {
-            // Half-typed dates come through as odd years; only save real ones.
-            const v = e.target.value;
-            if (v && v >= bank.earliest_from && v <= today()) {
-              run("settings", () => request("/bank/settings", "PUT", { sync_from: v }));
-            }
-          }}
-        />
-      </label>
-      <p className="bg-quiet">Keep this after your last imported statement, so nothing is counted twice.</p>
-      {error && <p className="bg-error">{error}</p>}
     </section>
   );
 }

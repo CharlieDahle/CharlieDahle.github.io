@@ -33,23 +33,19 @@ function shortDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function today() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 const signed = (n) => `${n < 0 ? "−" : "+"}${money.format(Math.abs(n))}`;
 const sumCents = (list) => list.reduce((c, x) => c + Math.round(x.amount * 100), 0) / 100;
 
 // A month's income: its deposits and transfers (paychecks that came in,
-// transfers, refunds), plus paychecks still to come that aren't checked off.
-// Today's counts as still to come until it's checked off. A month with
-// neither deposits nor paychecks uses the typed-in amount.
+// transfers, refunds), plus paychecks you've checked off whose deposit isn't
+// imported yet. One a deposit covers (the server matches them by amount) is
+// already in the deposits. A month with neither deposits nor paychecks uses
+// the typed-in amount.
 function incomeOf(data) {
   if (!data.money.length && !data.paychecks?.length) return { total: data.income, typed: true };
-  const upcoming = (data.paychecks || []).filter((p) => !p.received && p.date >= today());
+  const checked = (data.paychecks || []).filter((p) => p.received && !p.deposited);
   const deposits = sumCents(data.money);
-  return { total: Math.round((deposits + sumCents(upcoming)) * 100) / 100, deposits, upcoming };
+  return { total: Math.round((deposits + sumCents(checked)) * 100) / 100, deposits, checked };
 }
 
 function defaultDate(month) {
@@ -361,29 +357,40 @@ function BudgetApp({ token, onSignOut }) {
 // ── Deposits & transfers (from imported statements) ───────────────────────────
 
 function MoneyList({ items, month, onDelete }) {
+  const [open, setOpen] = useState(false);
   if (!items?.length) return null;
   const net = sumCents(items);
 
   return (
     <section className="bg-ledger bg-money">
       <header className="bg-ledger-head">
-        <h2>Deposits &amp; transfers in {monthName(month, { month: "long" })}</h2>
+        <h2>
+          <button className="bg-ledger-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <span className={`bg-chevron ${open ? "is-open" : ""}`} aria-hidden="true">
+              ›
+            </span>
+            Deposits &amp; transfers in {monthName(month, { month: "long" })}
+            <span className="bg-group-count">{items.length}</span>
+          </button>
+        </h2>
         <span className="bg-ledger-total">{signed(net)}</span>
       </header>
-      <ul className="bg-rows">
-        {items.map((m) => (
-          <li key={m.id} className="bg-money-row">
-            <span className="bg-date">{shortDate(m.happened_on)}</span>
-            <span className="bg-name">
-              <span>{m.name}</span>
-            </span>
-            <button className="bg-link is-danger bg-money-delete" onClick={() => onDelete(m.id)}>
-              Delete
-            </button>
-            <span className="bg-amount">{signed(m.amount)}</span>
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <ul className="bg-rows">
+          {items.map((m) => (
+            <li key={m.id} className="bg-money-row">
+              <span className="bg-date">{shortDate(m.happened_on)}</span>
+              <span className="bg-name">
+                <span>{m.name}</span>
+              </span>
+              <button className="bg-link is-danger bg-money-delete" onClick={() => onDelete(m.id)}>
+                Delete
+              </button>
+              <span className="bg-amount">{signed(m.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -430,13 +437,18 @@ function Equation({ data, onIncome, onReceived }) {
           </div>
         )}
         {data.paychecks?.map((p) => {
-          // Only paychecks still to come count; one that came in is in the deposits.
-          const counted = !income.typed && income.upcoming.includes(p);
-          const note = p.received ? "in deposits" : counted ? "expected" : "not counted";
+          // A checked paycheck counts; one a deposit covers is counted in the deposits.
+          const counted = !income.typed && income.checked.includes(p);
+          const note = p.deposited ? "in deposits" : p.received ? "received" : "not counted";
           return (
             <div className={`bg-receipt-row bg-paycheck ${p.received ? "is-received" : ""}`} key={p.date}>
-              <label className="bg-paid">
-                <input type="checkbox" checked={p.received} onChange={() => onReceived(p.date, !p.received)} />
+              <label className="bg-paid" title={p.deposited ? "A deposit for this paycheck came in" : undefined}>
+                <input
+                  type="checkbox"
+                  checked={p.received}
+                  disabled={p.deposited}
+                  onChange={() => onReceived(p.date, !p.received)}
+                />
                 Paycheck, {shortDate(p.date)}
                 <span className="bg-quiet"> ({note})</span>
               </label>
@@ -558,29 +570,16 @@ function IncomeInput({ income, onSave }) {
 
 // ── Ledger (recurring or this month's expenses) ──────────────────────────────
 
-// Which category groups you have opened (all start collapsed), remembered in this browser.
-function useExpanded(storageKey) {
-  const [expanded, setExpanded] = useState(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(storageKey)) || []);
-    } catch {
-      return new Set();
-    }
-  });
-
+// Which category groups are open. All start collapsed on every visit.
+function useExpanded() {
+  const [expanded, setExpanded] = useState(() => new Set());
   const toggle = (key) =>
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify([...next]));
-      } catch {
-        // Not remembered; still works for this visit.
-      }
       return next;
     });
-
   return [expanded, toggle];
 }
 
@@ -588,7 +587,7 @@ function Ledger({ title, kind, items, categories, month, api, placeholder }) {
   const [editing, setEditing] = useState(null);
   const withDate = kind === "expenses";
   const total = items.reduce((s, i) => s + share(i), 0);
-  const [expanded, toggle] = useExpanded(`budget-expanded-${kind}`);
+  const [expanded, toggle] = useExpanded();
 
   // One group per category that has items, then the rest as General.
   const groups = [...categories, { id: null, name: "General" }]

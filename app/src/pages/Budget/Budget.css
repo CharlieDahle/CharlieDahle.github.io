@@ -212,6 +212,18 @@
   font-size: 13px;
   color: var(--quiet);
 }
+.bg-ledger-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .bg-ledger-total {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -615,7 +627,7 @@ button.bg-name {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 1100px;
+  max-width: 860px;
   max-height: 90vh;
   border-radius: 10px;
   background: var(--paper);
@@ -643,6 +655,29 @@ button.bg-name {
   gap: 12px;
   padding: 32px 24px 40px;
 }
+.bg-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 24px;
+  margin: -32px 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bg-tab {
+  padding: 14px 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bg-tab:hover:not(:disabled) { color: var(--ink); }
+.bg-tab.is-active { color: var(--ink); border-bottom-color: var(--ink); }
+.bg-tab:disabled { cursor: default; }
+.bg-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .bg-file-btn {
   display: inline-flex;
   align-items: center;
@@ -667,16 +702,53 @@ button.bg-name {
 .bg-import-section > p { margin: 0 0 8px; font-size: 13px; }
 .bg-h3-note { font-size: 13px; font-weight: 400; }
 
+/* Column widths come from ImportColumns.jsx, set on each row. */
+.bg-import-table { overflow-x: auto; }
 .bg-import-row {
   display: grid;
-  grid-template-columns: 20px 70px 1fr 200px 110px;
   align-items: center;
   gap: 12px;
   padding: 6px 0;
   border-bottom: 1px solid var(--rule);
 }
-.bg-import-row.is-charge { grid-template-columns: 70px 1fr 200px 110px 280px; }
-.bg-import-row.is-money { grid-template-columns: 20px 70px 1fr 110px; }
+.bg-import-row > * { min-width: 0; }
+.bg-col-heads { padding: 8px 0 6px; }
+.bg-col-head {
+  position: relative;
+  overflow: visible;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+}
+.bg-col-head.is-num { text-align: right; }
+.bg-col-handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  right: -9px;
+  width: 6px;
+  border-radius: 3px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.bg-col-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--rule);
+  transition: background 0.12s ease;
+}
+.bg-col-handle:hover::after,
+.bg-col-handle:focus-visible::after { background: var(--accent); }
+.bg-col-handle:focus-visible { outline: none; }
+body.bg-col-resizing,
+body.bg-col-resizing * { cursor: col-resize !important; user-select: none !important; }
 .bg-import-row.is-off > :not(input[type="checkbox"]) { opacity: 0.4; }
 .bg-import-name {
   overflow: hidden;
@@ -845,25 +917,79 @@ button.bg-name {
 .bg-bank { align-self: stretch; margin-top: 0; }
 .bg-bank > p { margin: 8px 0; font-size: 13px; }
 .bg-bank a { color: var(--accent); }
-.bg-bank-from {
+.bg-bank-waiting {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent-soft);
   font-size: 13px;
 }
-.bg-bank-from .bg-input { width: auto; }
-.bg-bank-actions {
+.bg-bank-card {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.bg-bank-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px;
+}
+.bg-bank-accounts > p { margin: 0; }
+.bg-bank-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.bg-bank-chip:hover { border-color: var(--quiet); }
+.bg-bank-chip.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.bg-bank-chip input { margin: 0; }
+.bg-bank-chip:has(input:disabled) { cursor: default; opacity: 0.6; }
+.bg-bank-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bg-bank-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-bank-card-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  margin: 12px 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
 }
-.bg-bank-pending,
-.bg-bank-accounts { margin-top: 16px; }
-.bg-bank-pending > p,
-.bg-bank-accounts > p { margin: 0 0 4px; font-size: 13px; }
+.bg-bank-from { display: flex; align-items: center; gap: 10px; }
+.bg-bank-from .bg-input { width: auto; }
+.bg-bank-pending { margin-top: 28px; }
+.bg-bank-pending > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.bg-bank-pending > summary::-webkit-details-marker { display: none; }
+.bg-bank-pending > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  margin-right: 2px;
+}
+.bg-bank-pending[open] > summary::before { transform: rotate(45deg); }
 .bg-bank-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -875,14 +1001,6 @@ button.bg-name {
 }
 .bg-bank-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bg-bank-off { align-self: stretch; margin: 0; font-size: 13px; }
-.bg-import-or {
-  align-self: stretch;
-  margin: 28px 0 4px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--rule);
-  font-size: 15px;
-  font-weight: 600;
-}
 .bg-bank-new { font-weight: 600; }
 
 @media (max-width: 720px) {
