@@ -38,7 +38,8 @@ const sumCents = (list) => list.reduce((c, x) => c + Math.round(x.amount * 100),
 
 // A month's income: its deposits and transfers (paychecks that came in,
 // transfers, refunds), plus paychecks you've checked off whose deposit isn't
-// imported yet. One a deposit covers (the server matches them by amount) is
+// imported yet. One a deposit covers (the server matches a deposit near the
+// payday and close to the paycheck's amount) is
 // already in the deposits. A month with neither deposits nor paychecks uses
 // the typed-in amount.
 function incomeOf(data) {
