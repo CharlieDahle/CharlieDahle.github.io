@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "../../stores";
+import { Link } from "react-router-dom";
 import { Cell, Pie, PieChart } from "recharts";
 import ImportStatement from "./ImportStatement";
 import SignIn from "./SignIn";
@@ -236,6 +237,9 @@ function BudgetApp({ token, onSignOut }) {
             ← charliedahle.me
           </a>
           <span className="bg-top-actions">
+            <Link className="bg-link" to="/budget/ledger" style={{ textDecoration: "none" }}>
+              Ledger
+            </Link>
             {newFromBank > 0 && (
               <button className="bg-link bg-bank-new" onClick={() => setImporting("bank")} disabled={!data}>
                 Review {newFromBank} new

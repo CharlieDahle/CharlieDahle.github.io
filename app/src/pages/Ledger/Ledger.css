@@ -1,0 +1,235 @@
+/* The ledger page. Shared pieces (page, buttons, inputs, sorting cards) come from Budget.css. */
+
+/* The site is at least 1200px wide everywhere else; this page fits a phone. */
+body:has(.lg-page) { min-width: 0; }
+
+.lg-heading { margin-bottom: 8px; }
+.bg-top-actions a.bg-link { text-decoration: none; }
+.bg-month > button:disabled { opacity: 0.3; cursor: default; }
+
+/* ── Status ── */
+.lg-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 28px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.lg-status p { flex-basis: 100%; max-width: 75ch; margin: 0; font-size: 13px; }
+.lg-status details { flex-basis: 100%; max-width: 75ch; }
+.lg-status summary { width: fit-content; cursor: pointer; }
+.lg-check { color: var(--ink); }
+.lg-check.is-ok { color: #1f6e4a; }
+.lg-check.is-off { color: var(--danger); }
+
+/* ── Search ── */
+.lg-search { display: block; }
+.lg-search-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.lg-search-main .bg-input { flex: 1 1 260px; }
+.lg-filters,
+.lg-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-items: end;
+  gap: 12px 16px;
+}
+.lg-filters { margin-top: 14px; }
+.lg-filters label,
+.lg-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.lg-filters .bg-input,
+.lg-fields .bg-input { font-size: 15px; color: var(--ink); }
+.lg-filters label.lg-tick,
+.lg-fields label.lg-tick,
+.lg-tick {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* Two or three choices side by side; the current one is filled in. */
+.lg-views {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+.lg-views button {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.lg-views button:hover { color: var(--ink); }
+.lg-views button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
+.lg-views button:focus-visible { outline-offset: -2px; }
+
+/* ── Totals ── */
+.lg-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 56px;
+  margin: 28px 0;
+  padding: 20px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.lg-totals dt { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.lg-totals dd { margin: 0; font-size: 22px; font-weight: 600; }
+.lg-totals dd.lg-sub { font-size: 12px; font-weight: 400; color: var(--quiet); }
+.lg-totals .is-negative { color: var(--danger); }
+.lg-totals .bg-quiet { font-weight: 400; }
+
+.lg-note { margin: -12px 0 24px; font-size: 13px; color: var(--quiet); }
+.lg-unsorted {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.lg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.lg-empty { padding: 32px 0; color: var(--quiet); }
+
+/* ── Lists ── */
+.lg-list { border-top: 1px solid var(--rule); }
+.lg-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+.lg-group:disabled { color: inherit; cursor: default; }
+.lg-group .bg-amount { margin-left: auto; }
+.lg-apart { border-top: 1px solid var(--rule); margin-top: 28px; }
+
+.lg-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 180px 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  cursor: pointer;
+}
+.bg-group-rows .lg-row { padding-left: 20px; }
+.lg-row-category { color: var(--quiet); }
+.lg-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lg-name-btn {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lg-row:hover .lg-name-btn,
+.lg-table tbody tr:hover .lg-name-btn { text-decoration: underline; text-decoration-color: var(--quiet); }
+.lg-tag { flex: none; font-size: 12px; color: var(--quiet); }
+
+/* Drawn on the page body, outside .bg-page, so it can't use its colors. */
+.lg-tip {
+  position: fixed;
+  z-index: 200;
+  max-width: 330px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #1d1d1f;
+  color: #fff;
+  font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* ── Editing ── */
+.lg-editor {
+  margin: 4px 0 14px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #fff;
+}
+.lg-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0 0 16px; font-size: 13px; }
+.lg-facts dt { font-weight: 400; color: var(--quiet); }
+.lg-facts dd { margin: 0; overflow-wrap: anywhere; }
+.lg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
+
+/* ── Table ── */
+.lg-table-wrap { overflow-x: auto; }
+.lg-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lg-table th,
+.lg-table td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.lg-table th:last-child,
+.lg-table td:last-child { padding-right: 0; }
+.lg-table th { font-weight: 500; }
+.lg-table th button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--quiet);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lg-table th button:hover,
+.lg-table th:not([aria-sort="none"]) button { color: var(--ink); }
+.lg-table .is-num { text-align: right; white-space: nowrap; }
+.lg-table tbody tr:not(.lg-edit-row) { cursor: pointer; }
+.lg-table tr.is-open td { border-bottom: none; }
+.lg-table .lg-name-btn { white-space: normal; }
+.lg-nowrap { white-space: nowrap; }
+.lg-bank-text { max-width: 340px; color: var(--quiet); overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .lg-page .bg-wrap { padding: 20px 16px 60px; }
+  .lg-heading { flex-wrap: wrap; gap: 8px 24px; }
+  .lg-totals { gap: 16px 32px; }
+  .lg-totals dd { font-size: 18px; }
+  .lg-row { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .lg-row-category { display: none; }
+  .bg-group-rows .lg-row { padding-left: 0; }
+}

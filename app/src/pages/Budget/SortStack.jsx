@@ -24,7 +24,7 @@ const center = (el) => {
 
 // Charges one at a time, like a stack of paper, with the categories around it.
 // Drag the top one onto a category, or click the category.
-export default function SortStack({ groups, position, categories, onSort, onUndo, onDone, onCreate }) {
+export default function SortStack({ groups, position, categories, onSort, onUndo, onDone, onCreate, doneText = "Review" }) {
   const group = groups[position];
   const targets = useRef(new Map());
   const slotRef = useRef(null);
@@ -142,7 +142,7 @@ export default function SortStack({ groups, position, categories, onSort, onUndo
         </button>
         <span className="bg-spacer" />
         <button className="bg-link" onClick={onDone}>
-          {group ? "Skip the rest" : "Review"}
+          {group ? "Skip the rest" : doneText}
         </button>
       </div>
     </MotionConfig>

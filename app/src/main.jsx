@@ -26,6 +26,7 @@ import Music from "./pages/Music/Music.jsx";
 import { startVisit, trackView } from "./utils/visitTracker.js";
 // Loaded only when opened, so their chart and PDF libraries stay out of the main bundle.
 const Budget = lazy(() => import("./pages/Budget/Budget.jsx"));
+const Ledger = lazy(() => import("./pages/Ledger/Ledger.jsx"));
 const Visits = lazy(() => import("./pages/Visits/Visits.jsx"));
 
 // Logs each visit and every page change (see utils/visitTracker.js).
@@ -164,6 +165,17 @@ function AppRouter() {
               <AnimatedPage>
                 <Suspense fallback={null}>
                   <Budget />
+                </Suspense>
+              </AnimatedPage>
+            }
+          />
+
+          <Route
+            path="/budget/ledger"
+            element={
+              <AnimatedPage>
+                <Suspense fallback={null}>
+                  <Ledger />
                 </Suspense>
               </AnimatedPage>
             }
