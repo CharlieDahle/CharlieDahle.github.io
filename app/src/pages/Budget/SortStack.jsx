@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue } from "framer-motion";
+import { useTip } from "../Ledger/useTip";
 import { colorOf } from "./palette";
+
+const MAX_TEXTS = 5;
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -23,7 +26,8 @@ const center = (el) => {
 };
 
 // Charges one at a time, like a stack of paper, with the categories around it.
-// Drag the top one onto a category, or click the category.
+// Drag the top one onto a category, or click the category. If a group has
+// `bankTexts`, hovering its card shows them: the bank's own words for it.
 export default function SortStack({ groups, position, categories, onSort, onUndo, onDone, onCreate, doneText = "Review" }) {
   const group = groups[position];
   const targets = useRef(new Map());
@@ -152,6 +156,9 @@ export default function SortStack({ groups, position, categories, onSort, onUndo
 function Card({ group, onDrag, onDrop }) {
   const x = useMotionValue(0);
   const y = useMotionValue(0);
+  const texts = group.bankTexts || [];
+  const more = texts.length - MAX_TEXTS;
+  const { hide, hover, tip } = useTip([...texts.slice(0, MAX_TEXTS), ...(more > 0 ? [`and ${more} more`] : [])].join("\n"));
   const dates =
     group.first === group.last ? shortDate(group.first) : `${shortDate(group.first)} to ${shortDate(group.last)}`;
 
@@ -159,7 +166,9 @@ function Card({ group, onDrag, onDrop }) {
     <motion.div
       className="bg-card"
       style={{ x, y }}
+      {...hover}
       drag
+      onDragStart={hide}
       dragMomentum={false}
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -189,6 +198,7 @@ function Card({ group, onDrag, onDrop }) {
         {dates}
       </span>
       <span className="bg-card-amount">{money.format(group.total)}</span>
+      {tip}
     </motion.div>
   );
 }

@@ -22,6 +22,8 @@ const onEscape = (cancel) => (e) => e.key === "Escape" && cancel();
 export function TransactionEditor({ item, count, categories, onSave, onCancel }) {
   const start = { name: item.name, category_id: item.category_id, recurring: item.recurring, transfer: item.transfer };
   const [form, setForm] = useState(start);
+  // A pending charge is replaced when it posts, so a choice for it alone would be lost.
+  const canSplit = count > 1 && !item.pending;
   const [onlyThis, setOnlyThis] = useState(item.only_this.length > 0);
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +39,7 @@ export function TransactionEditor({ item, count, categories, onSave, onCancel })
     e.preventDefault();
     if (!changed || busy) return;
     setBusy(true);
-    await onSave({ ...changes, only_this: count > 1 && onlyThis });
+    await onSave({ ...changes, only_this: canSplit && onlyThis });
     setBusy(false);
   };
 
@@ -49,7 +51,7 @@ export function TransactionEditor({ item, count, categories, onSave, onCancel })
           <dd>{item.bank_text}</dd>
         </div>
         <div>
-          <dt>Posted</dt>
+          <dt>{item.pending ? "Pending since" : "Posted"}</dt>
           <dd>{longDate(item.date)}</dd>
         </div>
         {item.purchased && item.purchased !== item.date && (
@@ -98,7 +100,7 @@ export function TransactionEditor({ item, count, categories, onSave, onCancel })
         <button type="button" className="bg-link" onClick={onCancel}>
           Cancel
         </button>
-        {count > 1 && (
+        {canSplit && (
           <label className="lg-tick">
             <input type="checkbox" checked={onlyThis} onChange={(e) => setOnlyThis(e.target.checked)} />
             Just this one, not all {count} from {item.auto_name}

@@ -1,40 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "../../stores";
-import { Link } from "react-router-dom";
 import { Cell, Pie, PieChart } from "recharts";
+import { ChevronRight } from "lucide-react";
+import MonthSteps from "../Ledger/MonthSteps";
+import PageTop from "../Ledger/PageTop";
+import { currentMonth, money, monthName, parseMoney, shortDate, signed, today } from "../Ledger/ledger";
 import ImportStatement from "./ImportStatement";
+import LoadingBar from "../../components/LoadingBar/LoadingBar";
 import SignIn from "./SignIn";
 import { colorOf, FAMILIES, GENERAL_COLOR } from "./palette";
+import "@fontsource-variable/archivo/wdth.css";
 import "./Budget.css";
+import "../Ledger/Ledger.css";
 
 const API = `${import.meta.env.VITE_API_URL || "https://api.charliedahle.me"}/api/budget`;
 // Who can use the budget; each person has their own. The server checks this too.
 const BUDGET_USERS = ["charlie"];
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
-function currentMonth() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function shiftMonth(month, delta) {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function monthName(month, opts = { month: "long", year: "numeric" }) {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", opts);
-}
-
-function shortDate(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-const signed = (n) => `${n < 0 ? "−" : "+"}${money.format(Math.abs(n))}`;
 const sumCents = (list) => list.reduce((c, x) => c + Math.round(x.amount * 100), 0) / 100;
 
 // A month's income: its deposits and transfers (paychecks that came in,
@@ -50,16 +32,7 @@ function incomeOf(data) {
   return { total: Math.round((deposits + sumCents(checked)) * 100) / 100, deposits, checked };
 }
 
-function defaultDate(month) {
-  const day = String(new Date().getDate()).padStart(2, "0");
-  return month === currentMonth() ? `${month}-${day}` : `${month}-01`;
-}
-
-// Reads "$1,234.50" as 1234.5. Blank or junk becomes NaN.
-function parseMoney(text) {
-  const cleaned = String(text).replace(/[$,\s]/g, "");
-  return cleaned === "" ? NaN : Number(cleaned);
-}
+const defaultDate = (month) => (month === currentMonth() ? today() : `${month}-01`);
 
 // A split expense only costs you your share.
 const isSplit = (item) => item.split_back !== null && item.split_back !== undefined && item.split_back !== "";
@@ -70,10 +43,10 @@ const share = (item) => item.amount - (isSplit(item) ? Number(item.split_back) :
 function Budget() {
   const { user, token, isAuthInitialized, logout } = useAppStore((s) => s.auth);
 
-  if (!isAuthInitialized) return <div className="bg-page" />;
+  if (!isAuthInitialized) return <div className="bg-page lg-page" />;
 
   if (!token || !BUDGET_USERS.includes(user?.username)) {
-    return <SignIn title="Budget" allowed={BUDGET_USERS} signedInAs={token ? user?.username : null} onSwitch={logout} />;
+    return <SignIn title="Budget" allowed={BUDGET_USERS} className="lg-page" signedInAs={token ? user?.username : null} onSwitch={logout} />;
   }
 
   return <BudgetApp token={token} onSignOut={logout} />;
@@ -230,45 +203,28 @@ function BudgetApp({ token, onSignOut }) {
   };
 
   return (
-    <div className="bg-page">
+    <div className="bg-page lg-page">
       <div className="bg-wrap">
-        <header className="bg-top">
-          <a href="https://charliedahle.me" className="bg-back">
-            ← charliedahle.me
-          </a>
-          <span className="bg-top-actions">
-            <Link className="bg-link" to="/budget/ledger" style={{ textDecoration: "none" }}>
-              Ledger
-            </Link>
+        {data?.month !== month && !error && <LoadingBar />}
+        <PageTop onSignOut={onSignOut} />
+
+        <div className="lg-head">
+          <div className="lg-when">
+            <h1>{monthName(month)}</h1>
+            <MonthSteps month={month} onMonth={setMonth} future />
+          </div>
+          <div className="bg-actions">
             {newFromBank > 0 && (
-              <button className="bg-link bg-bank-new" onClick={() => setImporting("bank")} disabled={!data}>
-                Review {newFromBank} new
-              </button>
+              <span className="lg-unsorted">
+                <mark>{newFromBank} new from the bank</mark>
+                <button className="bg-btn" onClick={() => setImporting("bank")} disabled={!data}>
+                  Review
+                </button>
+              </span>
             )}
             <button className="bg-link" onClick={() => setImporting("pick")} disabled={!data}>
               Import
             </button>
-            <button className="bg-link" onClick={onSignOut}>
-              Sign out
-            </button>
-          </span>
-        </header>
-
-        <div className="bg-heading">
-          <h1 className="bg-title">Budget</h1>
-          <div className="bg-month">
-            <button aria-label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
-              ‹
-            </button>
-            <span>{monthName(month)}</span>
-            <button aria-label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
-              ›
-            </button>
-            {month !== currentMonth() && (
-              <button className="bg-link bg-today" onClick={() => setMonth(currentMonth())}>
-                Back to this month
-              </button>
-            )}
           </div>
         </div>
 
@@ -291,36 +247,34 @@ function BudgetApp({ token, onSignOut }) {
             >
               Undo
             </button>
-            <button className="bg-link" aria-label="Dismiss" onClick={() => setLastImport(null)}>
-              ×
+            <button className="bg-link" onClick={() => setLastImport(null)}>
+              Dismiss
             </button>
           </div>
         )}
 
         {data && (
           <>
-            <Equation data={data} onIncome={api.setIncome} onReceived={api.setPaycheckReceived} />
+            <Summary data={data} onIncome={api.setIncome} onReceived={api.setPaycheckReceived} />
 
-            <div className="bg-columns">
-              <Ledger
-                title="Every month"
-                kind="recurring"
-                month={data.month}
-                items={data.recurring}
-                categories={data.categories}
-                api={api}
-                placeholder="Add a monthly expense"
-              />
-              <Ledger
-                title={`Spent in ${monthName(data.month, { month: "long" })}`}
-                kind="expenses"
-                items={data.expenses}
-                categories={data.categories}
-                month={data.month}
-                api={api}
-                placeholder="Add an expense"
-              />
-            </div>
+            <ExpenseList
+              title="Every month"
+              kind="recurring"
+              month={data.month}
+              items={data.recurring}
+              categories={data.categories}
+              api={api}
+              placeholder="Add a monthly expense"
+            />
+            <ExpenseList
+              title={`Spent in ${monthName(data.month, { month: "long" })}`}
+              kind="expenses"
+              items={data.expenses}
+              categories={data.categories}
+              month={data.month}
+              api={api}
+              placeholder="Add an expense"
+            />
 
             <MoneyList items={data.money} month={data.month} onDelete={api.removeMoney} />
 
@@ -364,45 +318,40 @@ function BudgetApp({ token, onSignOut }) {
 function MoneyList({ items, month, onDelete }) {
   const [open, setOpen] = useState(false);
   if (!items?.length) return null;
-  const net = sumCents(items);
 
   return (
-    <section className="bg-ledger bg-money">
-      <header className="bg-ledger-head">
-        <h2>
-          <button className="bg-ledger-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <span className={`bg-chevron ${open ? "is-open" : ""}`} aria-hidden="true">
-              ›
-            </span>
+    <section className="bg-section">
+      <ul className="lg-groups">
+        <li>
+          <button className="lg-group" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             Deposits &amp; transfers in {monthName(month, { month: "long" })}
-            <span className="bg-group-count">{items.length}</span>
+            <span className="lg-count">{items.length}</span>
+            <span className="bg-amount">{signed(sumCents(items))}</span>
+            <ChevronRight className="lg-chevron" size={18} aria-hidden="true" />
           </button>
-        </h2>
-        <span className="bg-ledger-total">{signed(net)}</span>
-      </header>
-      {open && (
-        <ul className="bg-rows">
-          {items.map((m) => (
-            <li key={m.id} className="bg-money-row">
-              <span className="bg-date">{shortDate(m.happened_on)}</span>
-              <span className="bg-name">
-                <span>{m.name}</span>
-              </span>
-              <button className="bg-link is-danger bg-money-delete" onClick={() => onDelete(m.id)}>
-                Delete
-              </button>
-              <span className="bg-amount">{signed(m.amount)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+          {open && (
+            <ul>
+              {items.map((m) => (
+                <li key={m.id} className="lg-row bg-row has-date is-fixed">
+                  <span className="lg-date">{shortDate(m.happened_on)}</span>
+                  <span className="bg-name">{m.name}</span>
+                  <button className="bg-link is-danger bg-on-hover" onClick={() => onDelete(m.id)}>
+                    Delete
+                  </button>
+                  <span className="bg-amount">{signed(m.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      </ul>
     </section>
   );
 }
 
 // ── Summary: a receipt of where the income goes, with a pie chart ────────────
 
-function Equation({ data, onIncome, onReceived }) {
+function Summary({ data, onIncome, onReceived }) {
   const terms = useMemo(() => {
     const totals = new Map();
     let general = 0;
@@ -419,7 +368,7 @@ function Equation({ data, onIncome, onReceived }) {
 
   const spent = terms.reduce((s, t) => s + t.amount, 0);
   const income = incomeOf(data);
-  const left = income.total - spent;
+  const left = Math.round((income.total - spent) * 100) / 100 || 0;
 
   const slices = [...terms];
   if (left > 0) slices.push({ key: "left", color: BALANCE_COLOR, name: "Balance", amount: left });
@@ -467,7 +416,7 @@ function Equation({ data, onIncome, onReceived }) {
           <div className="bg-receipt-row" key={t.key}>
             <span className="bg-receipt-name">
               <span className="bg-minus">−</span>
-              <span className="bg-dot" style={{ background: t.color }} />
+              <span className="lg-swatch" style={{ background: t.color }} />
               {t.name}
             </span>
             <span className="bg-amount">{money.format(t.amount)}</span>
@@ -475,7 +424,7 @@ function Equation({ data, onIncome, onReceived }) {
         ))}
         <div className="bg-receipt-row bg-receipt-total">
           <span>Balance</span>
-          <span className={`bg-amount ${left < 0 ? "is-negative" : ""}`}>{money.format(left)}</span>
+          <span className={`bg-amount ${left < 0 ? "is-negative" : ""}`}>{left < 0 ? signed(left) : money.format(left)}</span>
         </div>
       </div>
 
@@ -484,7 +433,7 @@ function Equation({ data, onIncome, onReceived }) {
   );
 }
 
-const BALANCE_COLOR = "#e5e5ea";
+const BALANCE_COLOR = "#e3ebdf";
 
 // Pie with a small key showing each slice's share.
 function SpendingPie({ slices }) {
@@ -497,15 +446,15 @@ function SpendingPie({ slices }) {
 
   return (
     <div className="bg-chart">
-      <PieChart width={180} height={180}>
+      <PieChart width={140} height={140}>
         <Pie
           data={slices}
           dataKey="amount"
           nameKey="name"
-          outerRadius={88}
+          outerRadius={69}
           startAngle={90}
           endAngle={-270}
-          stroke="#f8f8fa"
+          stroke="#fff"
           strokeWidth={2}
           isAnimationActive={false}
         >
@@ -518,7 +467,7 @@ function SpendingPie({ slices }) {
       <ul className="bg-key">
         {slices.map((s) => (
           <li key={s.key}>
-            <span className="bg-key-dot" style={{ background: s.color }} />
+            <span className="lg-swatch" style={{ background: s.color }} />
             <span className="bg-key-name">{s.name}</span>
             <span className="bg-key-pct">{pct(s.amount)}</span>
           </li>
@@ -573,7 +522,7 @@ function IncomeInput({ income, onSave }) {
   );
 }
 
-// ── Ledger (recurring or this month's expenses) ──────────────────────────────
+// ── Expenses (recurring or this month's expenses) ──────────────────────────────
 
 // Which category groups are open. All start collapsed on every visit.
 function useExpanded() {
@@ -588,7 +537,7 @@ function useExpanded() {
   return [expanded, toggle];
 }
 
-function Ledger({ title, kind, items, categories, month, api, placeholder }) {
+function ExpenseList({ title, kind, items, categories, month, api, placeholder }) {
   const [editing, setEditing] = useState(null);
   const withDate = kind === "expenses";
   const total = items.reduce((s, i) => s + share(i), 0);
@@ -607,38 +556,30 @@ function Ledger({ title, kind, items, categories, month, api, placeholder }) {
   useEffect(() => setEditing(null), [month]);
 
   return (
-    <section className="bg-ledger">
-      <header className="bg-ledger-head">
-        <h2>{title}</h2>
-        <span className="bg-ledger-total">{money.format(total)}</span>
-      </header>
+    <section className="bg-section">
+      <h2>
+        {title}
+        <span className="bg-amount">{money.format(total)}</span>
+      </h2>
 
-      <ul className="bg-rows">
+      <ul className="lg-groups">
         {groups.map((g) => {
           const open = expanded.has(g.key);
           return (
-            <li key={g.key} className="bg-group">
-              <button
-                className={`bg-group-head ${withDate ? "has-date" : ""}`}
-                aria-expanded={open}
-                onClick={() => toggle(g.key)}
-              >
-                <span className="bg-group-name">
-                  <span className={`bg-chevron ${open ? "is-open" : ""}`} aria-hidden="true">
-                    ›
-                  </span>
-                  <span className="bg-dot" style={{ background: g.color }} />
-                  {g.name}
-                  <span className="bg-group-count">{g.items.length}</span>
-                </span>
+            <li key={g.key}>
+              <button className="lg-group" aria-expanded={open} onClick={() => toggle(g.key)}>
+                <span className="lg-swatch" style={{ background: g.color }} />
+                {g.name}
+                <span className="lg-count">{g.items.length}</span>
                 <span className="bg-amount">{money.format(g.items.reduce((s, i) => s + share(i), 0))}</span>
+                <ChevronRight className="lg-chevron" size={18} aria-hidden="true" />
               </button>
 
               {open && (
-                <ul className="bg-rows bg-group-rows">
+                <ul>
                   {g.items.map((item) =>
                     editing === item.id ? (
-                      <li key={item.id} className="bg-row-editing">
+                      <li key={item.id}>
                         <ItemEditor
                           initial={item}
                           categories={categories}
@@ -652,10 +593,10 @@ function Ledger({ title, kind, items, categories, month, api, placeholder }) {
                     ) : (
                       <li key={item.id}>
                         {/* Whole row opens the editor; the name is the keyboard target. */}
-                        <div className={`bg-row ${withDate ? "has-date" : ""}`} onClick={() => setEditing(item.id)}>
-                          {withDate && <span className="bg-date">{shortDate(item.spent_on)}</span>}
-                          <button className="bg-name" onClick={() => setEditing(item.id)}>
-                            <span>{item.name}</span>
+                        <div className={`lg-row bg-row ${withDate ? "has-date" : ""}`} onClick={() => setEditing(item.id)}>
+                          {withDate && <span className="lg-date">{shortDate(item.spent_on)}</span>}
+                          <button className="lg-name-btn" onClick={() => setEditing(item.id)}>
+                            {item.name}
                           </button>
                           {isSplit(item) ? (
                             <label className="bg-paid" onClick={(e) => e.stopPropagation()}>
@@ -675,7 +616,7 @@ function Ledger({ title, kind, items, categories, month, api, placeholder }) {
                           )}
                           <span className="bg-amount">
                             {money.format(share(item))}
-                            {isSplit(item) && <span className="bg-full"> ({money.format(item.amount)})</span>}
+                            {isSplit(item) && <span className="bg-quiet"> ({money.format(item.amount)})</span>}
                           </span>
                         </div>
                       </li>
@@ -686,19 +627,17 @@ function Ledger({ title, kind, items, categories, month, api, placeholder }) {
             </li>
           );
         })}
-        <li className="bg-row-new">
-          <ItemEditor
-            key={`new-${month}`}
-            initial={{ name: "", amount: "", category_id: null, ...(withDate && { spent_on: defaultDate(month) }) }}
-            categories={categories}
-            withDate={withDate}
-            placeholder={placeholder}
-            submitText="Add"
-            resetAfterSubmit
-            onSubmit={(v) => api.save(kind, v)}
-          />
-        </li>
       </ul>
+      <ItemEditor
+        key={`new-${month}`}
+        initial={{ name: "", amount: "", category_id: null, ...(withDate && { spent_on: defaultDate(month) }) }}
+        categories={categories}
+        withDate={withDate}
+        placeholder={placeholder}
+        submitText="Add"
+        resetAfterSubmit
+        onSubmit={(v) => api.save(kind, v)}
+      />
     </section>
   );
 }
@@ -759,7 +698,7 @@ function ItemEditor({ initial, categories, withDate, placeholder, submitText, re
   return (
     <form
       ref={formRef}
-      className={`bg-editor ${withDate ? "has-date" : ""} ${onDelete ? "is-editing" : ""}`}
+      className={`bg-editor ${withDate ? "has-date" : ""} ${onDelete ? "lg-editor" : ""}`}
       onSubmit={submit}
       onKeyDown={onKeyDown}
     >
@@ -901,18 +840,16 @@ function MoreMenu({ items }) {
 
 function Categories({ categories, deleted, onDismiss, api }) {
   return (
-    <section className="bg-categories">
-      <header className="bg-ledger-head">
-        <h2>Categories</h2>
-      </header>
+    <section className="bg-section">
+      <h2>Categories</h2>
       {deleted && (
-        <div className="bg-notice bg-category-notice">
+        <div className="bg-notice">
           <span>Deleted {deleted.name}. Its expenses moved to General.</span>
           <button className="bg-link" onClick={api.undoDeleteCategory}>
             Undo
           </button>
-          <button className="bg-link" aria-label="Dismiss" onClick={onDismiss}>
-            ×
+          <button className="bg-link" onClick={onDismiss}>
+            Dismiss
           </button>
         </div>
       )}
@@ -967,7 +904,7 @@ function CategoryItem({ category, categories, api }) {
       )}
       {/* Built-in and original label categories stay; ones you added can be deleted (with Undo). */}
       {!category.builtin && !category.label_color && (
-        <button className="bg-link is-danger bg-category-delete" onClick={() => api.deleteCategory(category.id)}>
+        <button className="bg-link is-danger bg-on-hover" onClick={() => api.deleteCategory(category.id)}>
           Delete
         </button>
       )}

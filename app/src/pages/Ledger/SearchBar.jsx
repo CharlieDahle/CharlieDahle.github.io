@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { NO_FILTERS } from "./ledger";
 
-// Searches the month on screen or everything. The extra filters stay tucked
+// The view tabs (children), then search over the month on screen or everything. The extra filters stay tucked
 // away until asked for; the button says how many are on.
-export default function SearchBar({ scope, onScope, monthLabel, filters, onFilters, categories }) {
+export default function SearchBar({ scope, onScope, monthLabel, filters, onFilters, categories, children }) {
   const [open, setOpen] = useState(false);
   const set = (key) => (e) => onFilters({ ...filters, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const on = Object.keys(NO_FILTERS).filter((k) => k !== "text" && filters[k] !== NO_FILTERS[k]).length;
@@ -17,6 +17,7 @@ export default function SearchBar({ scope, onScope, monthLabel, filters, onFilte
   return (
     <search className="lg-search">
       <div className="lg-search-main">
+        {children}
         <input
           className="bg-input"
           type="search"
@@ -25,7 +26,7 @@ export default function SearchBar({ scope, onScope, monthLabel, filters, onFilte
           value={filters.text}
           onChange={set("text")}
         />
-        <div className="lg-views" role="group" aria-label="Where to search">
+        <div className="lg-tabs" role="group" aria-label="Where to search">
           <button aria-pressed={scope === "month"} onClick={() => pickScope("month")}>
             {monthLabel}
           </button>

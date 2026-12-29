@@ -13,6 +13,7 @@ const PAGES = [
   { to: "/play", label: "Play" },
   { to: "/budget", label: "Budget" },
   { to: "/budget/ledger", label: "Ledger" },
+  { to: "/budget/investments", label: "Investments & Savings" },
   { to: "/visits", label: "Visits" },
   { to: "/login", label: "Login" },
 ];

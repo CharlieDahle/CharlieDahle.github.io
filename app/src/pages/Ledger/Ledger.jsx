@@ -1,21 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { useAppStore } from "../../stores";
+import LoadingBar from "../../components/LoadingBar/LoadingBar";
 import SignIn from "../Budget/SignIn";
 import SortStack from "../Budget/SortStack";
 import { colorOf } from "../Budget/palette";
 import SearchBar from "./SearchBar";
 import { CustomEditor, TransactionEditor } from "./Editors";
 import LedgerTable from "./LedgerTable";
+import { BalanceCheck, BalanceProblem } from "./BalanceCheck";
 import BankName from "./BankName";
-import { currentMonth, longDate, matches, money, monthName, NO_FILTERS, shiftMonth, shortDate, signed, sumCents, today } from "./ledger";
+import MonthSteps from "./MonthSteps";
+import PageTop from "./PageTop";
+import Tip from "./Tip";
+import { useRequest } from "./useRequest";
+import { ago, currentMonth, longDate, matches, money, monthName, NO_FILTERS, shortDate, signed, sumCents, today } from "./ledger";
+import "@fontsource-variable/archivo/wdth.css";
 import "../Budget/Budget.css";
 import "./Ledger.css";
 
 // What actually happened in the checking account, plus custom expenses that
 // never touch it. Bank transactions can be renamed and sorted, never deleted.
 
-const API = `${import.meta.env.VITE_API_URL || "https://api.charliedahle.me"}/api/budget`;
 // Who can use it; the server checks this too.
 const USERS = ["charlie"];
 const VIEWS = [
@@ -24,20 +30,22 @@ const VIEWS = [
   ["table", "Table"],
 ];
 const VIEW_KEY = "ledger.view";
+const PENDING_KEY = "ledger.countPending";
 
 export default function Ledger() {
   const { user, token, isAuthInitialized, logout } = useAppStore((s) => s.auth);
-  if (!isAuthInitialized) return <div className="bg-page" />;
+  if (!isAuthInitialized) return <div className="bg-page lg-page" />;
   if (!token || !USERS.includes(user?.username)) {
-    return <SignIn title="Ledger" allowed={USERS} signedInAs={token ? user?.username : null} onSwitch={logout} />;
+    return <SignIn title="Ledger" allowed={USERS} className="lg-page" signedInAs={token ? user?.username : null} onSwitch={logout} />;
   }
   return <LedgerApp token={token} onSignOut={logout} />;
 }
 
-// Bank transactions and custom expenses as one list, newest first.
-function toItems(data) {
+// Bank transactions and custom expenses as one list, newest first. Pending
+// charges can still change or vanish, so they're only in it when asked for.
+function toItems(data, countPending) {
   const names = new Map(data.categories.map((c) => [c.id, c.name]));
-  const bank = data.transactions.map((t) => ({
+  const bank = [...data.transactions, ...(countPending ? data.pending : [])].map((t) => ({
     ...t,
     key: t.id,
     custom: false,
@@ -48,6 +56,7 @@ function toItems(data) {
     ...c,
     key: `c${c.id}`,
     custom: true,
+    pending: false,
     type: "spent",
     amount: -c.amount,
     bank_text: "",
@@ -70,25 +79,13 @@ function LedgerApp({ token, onSignOut }) {
   const [sorting, setSorting] = useState(null); // { pile, done } while the cards are open
   const [syncing, setSyncing] = useState(false);
 
-  useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+  const [countPending, setCountPending] = useState(() => localStorage.getItem(PENDING_KEY) === "yes");
 
-  const request = useCallback(
-    async (path, method = "GET", body) => {
-      const res = await fetch(`${API}${path}`, {
-        method,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      if (res.status === 401 || res.status === 403) {
-        onSignOut();
-        throw new Error("Your session ended. Sign in again.");
-      }
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "That didn't save. Try again.");
-      return json;
-    },
-    [token, onSignOut],
-  );
+
+  useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+  useEffect(() => localStorage.setItem(PENDING_KEY, countPending ? "yes" : "no"), [countPending]);
+
+  const request = useRequest(token, onSignOut);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,7 +136,7 @@ function LedgerApp({ token, onSignOut }) {
     }
   };
 
-  const items = useMemo(() => (data ? toItems(data) : []), [data]);
+  const items = useMemo(() => (data ? toItems(data, countPending) : []), [data, countPending]);
   const inScope = useMemo(
     () => (scope === "all" ? items : items.filter((i) => i.date.startsWith(month))),
     [items, scope, month],
@@ -172,12 +169,14 @@ function LedgerApp({ token, onSignOut }) {
     );
 
   // ── Sorting cards: one per merchant with no category, biggest first ──
-  const unsorted = inScope.filter((i) => !i.custom && i.type === "spent" && !i.category_id);
+  // Pending ones wait: the bank often words them differently once they post.
+  const unsorted = inScope.filter((i) => !i.custom && !i.pending && i.type === "spent" && !i.category_id);
   const startSorting = () => {
     const groups = new Map();
     for (const t of unsorted) {
-      const g = groups.get(t.merchant) || { merchant: t.merchant, name: t.name, id: t.id, count: 0, total: 0, first: t.date, last: t.date };
+      const g = groups.get(t.merchant) || { merchant: t.merchant, name: t.name, id: t.id, bankTexts: [], count: 0, total: 0, first: t.date, last: t.date };
       g.count += 1;
+      if (!g.bankTexts.includes(t.bank_text)) g.bankTexts.push(t.bank_text);
       g.total = Math.round((g.total - t.amount) * 100) / 100;
       if (t.date < g.first) g.first = t.date;
       if (t.date > g.last) g.last = t.date;
@@ -209,47 +208,26 @@ function LedgerApp({ token, onSignOut }) {
   return (
     <div className="bg-page lg-page">
       <div className="bg-wrap">
-        <header className="bg-top">
-          <a href="https://charliedahle.me" className="bg-back">
-            ← charliedahle.me
-          </a>
-          <span className="bg-top-actions">
-            <Link className="bg-link" to="/budget">
-              Budget
-            </Link>
-            <button className="bg-link" onClick={onSignOut}>
-              Sign out
-            </button>
-          </span>
-        </header>
+        {!data && !error && <LoadingBar />}
+        <PageTop onSignOut={onSignOut} />
 
-        <div className="bg-heading lg-heading">
-          <h1 className="bg-title">Ledger</h1>
-          {scope === "all" ? (
-            <span className="bg-quiet">All time</span>
-          ) : (
-            <div className="bg-month">
-              <button aria-label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
-                ‹
-              </button>
-              <span>{monthName(month)}</span>
-              <button aria-label="Next month" disabled={month >= currentMonth()} onClick={() => setMonth((m) => shiftMonth(m, 1))}>
-                ›
-              </button>
-              {month !== currentMonth() && (
-                <button className="bg-link bg-today" onClick={() => setMonth(currentMonth())}>
-                  Back to this month
-                </button>
-              )}
-            </div>
-          )}
+        <div className="lg-head">
+          <div className="lg-when">
+            <h1>{scope === "all" ? "All time" : monthName(month)}</h1>
+            {scope === "month" && <MonthSteps month={month} onMonth={setMonth} />}
+          </div>
+          {data && <Status data={data} syncing={syncing} onSync={sync} countPending={countPending} onCountPending={setCountPending} />}
         </div>
 
         {error && !sorting && <p className="bg-error bg-error-banner">{error}</p>}
 
         {data && (
           <>
-            <Status data={data} syncing={syncing} onSync={sync} />
+            <Totals items={shown} categories={data.categories} searching={searching} />
+
+            {scope === "month" && inScope.length > 0 && data.from > `${month}-01` && (
+              <p className="lg-note">The bank's history starts {longDate(data.from)}, so this month isn't complete.</p>
+            )}
 
             <SearchBar
               scope={scope}
@@ -258,33 +236,31 @@ function LedgerApp({ token, onSignOut }) {
               filters={filters}
               onFilters={setFilters}
               categories={data.categories}
-            />
-
-            <Totals items={shown} searching={searching} />
-
-            {scope === "month" && data.from?.startsWith(month) && !data.from.endsWith("-01") && (
-              <p className="lg-note">The bank's history starts {longDate(data.from)}, so this month isn't complete.</p>
-            )}
-
-            {unsorted.length > 0 && !searching && (
-              <div className="lg-unsorted">
-                <span>
-                  {unsorted.length} {unsorted.length === 1 ? "needs" : "need"} a category
-                </span>
-                <button className="bg-link" onClick={startSorting}>
-                  Sort
-                </button>
-              </div>
-            )}
-
-            <div className="lg-bar">
-              <div className="lg-views" role="group" aria-label="View">
+            >
+              <div className="lg-tabs" role="group" aria-label="View">
                 {VIEWS.map(([id, label]) => (
                   <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>
                     {label}
                   </button>
                 ))}
               </div>
+            </SearchBar>
+
+            <div className="lg-bar">
+              {searching ? (
+                <span>{shown.length} found</span>
+              ) : unsorted.length > 0 ? (
+                <span className="lg-unsorted">
+                  <mark>
+                    {unsorted.length} {unsorted.length === 1 ? "needs" : "need"} a category
+                  </mark>
+                  <button className="bg-btn" onClick={startSorting}>
+                    Sort
+                  </button>
+                </span>
+              ) : (
+                <span />
+              )}
               <button className="bg-link" onClick={() => setEditing(editing === "new" ? null : "new")}>
                 Add custom expense
               </button>
@@ -304,11 +280,7 @@ function LedgerApp({ token, onSignOut }) {
             ) : view === "table" ? (
               <LedgerTable items={shown} editing={editing} onPick={pick} editorFor={editorFor} />
             ) : view === "date" ? (
-              <ul className="bg-rows lg-list">
-                {shown.map((i) => (
-                  <Row key={i.key} item={i} editing={editing === i.key} onPick={pick} editorFor={editorFor} showCategory />
-                ))}
-              </ul>
+              <Days items={shown} editing={editing} onPick={pick} editorFor={editorFor} />
             ) : (
               <Groups
                 items={shown}
@@ -354,101 +326,136 @@ function LedgerApp({ token, onSignOut }) {
 
 // ── Does it match the bank? ───────────────────────────────────────────────────
 
-function ago(iso) {
-  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso)) / 60000));
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 48 * 60) return `${Math.round(minutes / 60)}h ago`;
-  return `${Math.round(minutes / 1440)} days ago`;
-}
-
-function Status({ data, syncing, onSync }) {
+function Status({ data, syncing, onSync, countPending, onCountPending }) {
   const { check, account } = data;
-  const since = check.since && shortDate(new Date(check.since).toLocaleDateString("en-CA"));
-  const text = {
-    ok: "Matches Chase",
-    off: `Off from Chase by ${money.format(Math.abs(check.off_by || 0))}`,
-    started: "Balance check starts with the next sync",
-    waiting: "Not checked against Chase yet",
-  }[check.state];
-
   return (
     <div className="lg-status">
-      <span className={`lg-check is-${check.state}`}>{text}</span>
-      {account && account.balance !== null && <span>{money.format(account.balance)} in checking</span>}
-      {data.synced_at && <span>Synced {ago(data.synced_at)}</span>}
-      {data.pending.length > 0 && <span>{data.pending.length} pending, not counted</span>}
-      {data.connected && (
-        <button className="bg-link" disabled={syncing} onClick={onSync}>
-          {syncing ? "Syncing…" : "Sync"}
-        </button>
-      )}
-      {check.state === "off" && (
-        <p>
-          Since {since}, the balance moved by {money.format(Math.abs(check.off_by))} {check.off_by > 0 ? "more" : "less"} than
-          these transactions add up to. A late posting can cause this for a day or so; if it stays, one is missing or doubled.
-        </p>
-      )}
-      {check.opening !== null && check.opening !== undefined && data.from && (
-        <details>
-          <summary>Check older history</summary>
-          These transactions mean you had {money.format(check.opening)} at the start of {longDate(data.from)}. If Chase says the
-          same, nothing since then is missing.
-        </details>
-      )}
+      <div>
+        {account && account.balance !== null && <strong>{money.format(account.balance)} in checking</strong>}
+        <BalanceCheck check={check} />
+      </div>
+      <div>
+        {data.pending.length > 0 && (
+          <label className="lg-switch">
+            <input type="checkbox" role="switch" checked={countPending} onChange={(e) => onCountPending(e.target.checked)} />
+            Count {data.pending.length} pending
+          </label>
+        )}
+        {data.synced_at && <span>Synced {ago(data.synced_at)}</span>}
+        {data.connected && (
+          <button className="bg-link" disabled={syncing} onClick={onSync}>
+            {syncing ? "Syncing…" : "Sync"}
+          </button>
+        )}
+        {check.opening !== null && check.opening !== undefined && data.from && (
+          <details>
+            <summary>Check older history</summary>
+            These transactions mean you had {money.format(check.opening)} at the start of {longDate(data.from)}. If Chase says the
+            same, nothing since then is missing.
+          </details>
+        )}
+      </div>
+      <BalanceProblem check={check} />
       {data.error && <p className="bg-error">{data.error}</p>}
     </div>
   );
 }
 
-function Totals({ items, searching }) {
+function Totals({ items, categories, searching }) {
   const of = (type) => sumCents(items.filter((i) => i.type === type)) / 100;
   const moneyIn = of("in");
-  const spent = -of("spent");
+  const spent = 0 - of("spent"); // not -of(), which shows nothing spent as "-$0.00"
   const transfers = of("transfer");
   const net = Math.round((moneyIn - spent) * 100) / 100;
-  const custom = -sumCents(items.filter((i) => i.custom)) / 100;
+  // The part of Spent that isn't settled at the bank.
+  const partOf = (test) => -sumCents(items.filter((i) => i.type === "spent" && test(i))) / 100;
+  const notes = [
+    [partOf((i) => i.custom), "custom"],
+    [partOf((i) => i.pending), "pending"],
+  ].filter(([amount]) => amount > 0);
 
   return (
-    <dl className="lg-totals">
-      {searching && (
+    <section className="lg-totals" aria-label="Totals">
+      <dl>
         <div>
-          <dt>Found</dt>
-          <dd>{items.length}</dd>
+          <dt>In</dt>
+          <dd>{money.format(moneyIn)}</dd>
         </div>
-      )}
-      <div>
-        <dt>In</dt>
-        <dd>{money.format(moneyIn)}</dd>
-      </div>
-      <div>
-        <dt>Spent</dt>
-        <dd>{money.format(spent)}</dd>
-        {custom > 0 && <dd className="lg-sub">{money.format(custom)} of it custom</dd>}
-      </div>
-      <div>
-        <dt>Net</dt>
-        <dd className={net < 0 ? "is-negative" : ""}>{signed(net)}</dd>
-      </div>
-      {transfers !== 0 && (
         <div>
+          <dt>Spent</dt>
+          <dd>
+            {notes.length > 0 ? (
+              <Tip
+                className="lg-asterisk"
+                text={`Includes ${notes.map(([amount, what]) => `${money.format(amount)} ${what}`).join(" and ")}`}
+              >
+                {money.format(spent)}
+                <span className="lg-star">*</span>
+              </Tip>
+            ) : (
+              money.format(spent)
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Net</dt>
+          <dd className={net < 0 ? "is-negative" : ""}>{signed(net)}</dd>
+        </div>
+        <div className="is-aside">
           <dt>Transfers</dt>
-          <dd className="bg-quiet">{signed(transfers)}</dd>
+          <dd>{transfers === 0 ? money.format(0) : signed(transfers)}</dd>
         </div>
-      )}
-    </dl>
+      </dl>
+      {/* What came in only means something next to all the spending, not a search's worth. */}
+      {!searching && <WhereItWent moneyIn={moneyIn} spent={spent} groups={spentGroups(items, categories)} />}
+    </section>
+  );
+}
+
+// Spending per category, biggest first. The bar and the list both use this, so
+// the list reads as the bar's key.
+function spentGroups(items, categories) {
+  const spent = items.filter((i) => i.type === "spent");
+  return [{ id: null, name: "No category" }, ...categories]
+    .map((c) => {
+      const mine = spent.filter((i) => i.category_id === c.id);
+      return { key: c.id ?? "none", name: c.name, color: colorOf(c.id && c), items: mine, total: -sumCents(mine) / 100 };
+    })
+    .filter((g) => g.items.length)
+    .sort((a, b) => b.total - a.total);
+}
+
+// One bar as long as what came in, filled by where it went. What's left stays
+// empty. Spending more than came in fills it all, with a line where In ran out.
+function WhereItWent({ moneyIn, spent, groups }) {
+  const full = Math.max(moneyIn, spent);
+  if (full <= 0) return null;
+  const width = (n) => ({ width: `${(n / full) * 100}%` });
+  return (
+    <div
+      className="lg-went"
+      role="img"
+      aria-label={`${money.format(spent)} spent of ${money.format(moneyIn)} in: ${groups.map((g) => `${g.name} ${money.format(g.total)}`).join(", ")}`}
+    >
+      {groups.map((g) => (
+        <span key={g.key} title={`${g.name} ${money.format(g.total)}`} style={{ ...width(g.total), background: g.color }} />
+      ))}
+      {moneyIn > 0 && spent > moneyIn && <i title={`In ran out at ${money.format(moneyIn)}`} style={{ left: `${(moneyIn / full) * 100}%` }} />}
+    </div>
   );
 }
 
 // ── Lists ─────────────────────────────────────────────────────────────────────
 
-function Row({ item, editing, onPick, editorFor, showCategory }) {
+function Row({ item, editing, onPick, editorFor, showCategory, showDate = true }) {
   return (
     <li>
-      <div className={`lg-row ${editing ? "is-open" : ""}`} onClick={() => onPick(item)}>
-        <span className="bg-date">{shortDate(item.date)}</span>
+      <div className="lg-row" onClick={() => onPick(item)}>
+        <span className="lg-date">{showDate && shortDate(item.date)}</span>
         <span className="lg-name">
           <BankName item={item} expanded={editing} />
           {item.custom && <span className="lg-tag">custom</span>}
+          {item.pending && <span className="lg-tag">pending</span>}
           {item.recurring && <span className="lg-tag">recurring</span>}
         </span>
         <span className="lg-row-category">
@@ -461,6 +468,28 @@ function Row({ item, editing, onPick, editorFor, showCategory }) {
   );
 }
 
+// Newest first, a band per day, with the date said once.
+function Days({ items, editing, ...row }) {
+  const days = [];
+  for (const i of items) {
+    if (days.at(-1)?.date !== i.date) days.push({ date: i.date, items: [] });
+    days.at(-1).items.push(i);
+  }
+  return (
+    <ol className="lg-days">
+      {days.map((d) => (
+        <li key={d.date}>
+          <ul>
+            {d.items.map((i, n) => (
+              <Row key={i.key} item={i} {...row} editing={editing === i.key} showCategory showDate={n === 0} />
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Groups({ items, categories, openAll, ...row }) {
   const [open, setOpen] = useState(() => new Set());
   const toggle = (key) =>
@@ -470,33 +499,29 @@ function Groups({ items, categories, openAll, ...row }) {
       return next;
     });
 
-  const spent = items.filter((i) => i.type === "spent");
+  const rest = (type) => items.filter((i) => i.type === type);
   const groups = [
-    { key: "none", name: "No category", color: colorOf(null), items: spent.filter((i) => !i.category_id) },
-    ...categories.map((c) => ({ key: c.id, name: c.name, color: colorOf(c), items: spent.filter((i) => i.category_id === c.id) })),
-    { key: "in", name: "Money in", apart: true, items: items.filter((i) => i.type === "in") },
-    { key: "transfer", name: "Transfers", items: items.filter((i) => i.type === "transfer") },
+    ...spentGroups(items, categories),
+    { key: "in", name: "Money in", items: rest("in") },
+    { key: "transfer", name: "Transfers", items: rest("transfer") },
   ].filter((g) => g.items.length);
 
   return (
-    <ul className="bg-rows lg-list">
+    <ul className="lg-groups">
       {groups.map((g) => {
         // While searching everything found is in view.
         const isOpen = openAll || open.has(g.key);
-        const total = sumCents(g.items) / 100;
         return (
-          <li key={g.key} className={g.apart ? "lg-apart" : ""}>
+          <li key={g.key} className={g.color ? "" : "is-apart"}>
             <button className="lg-group" aria-expanded={isOpen} disabled={openAll} onClick={() => toggle(g.key)}>
-              <span className={`bg-chevron ${isOpen ? "is-open" : ""}`} aria-hidden="true">
-                ›
-              </span>
-              {g.color && <span className="bg-dot" style={{ background: g.color }} />}
+              <span className="lg-swatch" style={{ background: g.color }} />
               <span>{g.name}</span>
-              <span className="bg-group-count">{g.items.length}</span>
-              <span className="bg-amount">{g.key === "in" || g.key === "transfer" ? signed(total) : money.format(-total)}</span>
+              <span className="lg-count">{g.items.length}</span>
+              <span className="bg-amount">{g.color ? money.format(g.total) : signed(sumCents(g.items) / 100)}</span>
+              <ChevronRight className="lg-chevron" size={18} aria-hidden="true" />
             </button>
             {isOpen && (
-              <ul className="bg-rows bg-group-rows">
+              <ul>
                 {g.items.map((i) => (
                   <Row key={i.key} item={i} {...row} editing={row.editing === i.key} />
                 ))}

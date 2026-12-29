@@ -3,8 +3,8 @@ import { useAppStore } from "../../stores";
 import "./Budget.css";
 
 // Sign-in for private pages. `allowed` is the usernames that can open the page;
-// the server checks this too.
-export default function SignIn({ title, allowed, signedInAs, onSwitch }) {
+// the server checks this too. `className` sets the look (lg-page for the ledger's).
+export default function SignIn({ title, allowed, className = "", signedInAs, onSwitch }) {
   const login = useAppStore((s) => s.auth.login);
   const logout = useAppStore((s) => s.auth.logout);
   const [username, setUsername] = useState("");
@@ -30,7 +30,7 @@ export default function SignIn({ title, allowed, signedInAs, onSwitch }) {
   };
 
   return (
-    <div className="bg-page bg-signin">
+    <div className={`bg-page bg-signin ${className}`}>
       <a href="https://charliedahle.me" className="bg-back">
         ← charliedahle.me
       </a>
