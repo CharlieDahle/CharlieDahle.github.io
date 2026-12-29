@@ -521,6 +521,8 @@ span.bg-category-name { overflow: hidden; white-space: nowrap; }
 .bg-import-table { overflow-x: auto; }
 .bg-import-row {
   display: grid;
+  grid-template-columns: var(--columns);
+  min-width: var(--min-width);
   align-items: center;
   gap: 12px;
   padding: 6px 0;
@@ -726,7 +728,6 @@ body.bg-col-resizing * { cursor: col-resize !important; user-select: none !impor
 }
 .bg-sort-foot .bg-link:disabled { opacity: 0.4; cursor: default; }
 
-/* Narrow screens: the pile on top, categories in rows below it. */
 /* ── Bank sync ─────────────────────────────────────────────────────────────── */
 .bg-bank { align-self: stretch; margin-top: 0; }
 .bg-bank > p { margin: 8px 0; font-size: 13px; }
@@ -817,30 +818,10 @@ body.bg-col-resizing * { cursor: col-resize !important; user-select: none !impor
 .bg-bank-off { align-self: stretch; margin: 0; font-size: 13px; }
 
 @media (max-width: 720px) {
-  .bg-editor,
-  .bg-editor.has-date { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .bg-editor > [aria-label="Name"] { grid-column: 1 / -1; order: -1; }
-  .lg-groups .lg-row.bg-row { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .lg-groups .lg-row.bg-row.has-date { grid-template-columns: 58px minmax(0, 1fr) auto auto; }
   .bg-section > h2 { padding-right: 12px; }
   .bg-summary { flex-direction: column; align-items: stretch; margin: 24px 0 40px; }
   .bg-receipt { flex: none; }
   .bg-chart { gap: 20px; }
   .bg-past-row { grid-template-columns: 1fr auto; }
   .bg-past-row > :nth-child(2) { grid-row: 2; }
-  .bg-desk {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    height: auto;
-    padding-bottom: 20px;
-  }
-  .bg-card-slot {
-    position: relative;
-    flex-basis: 100%;
-    max-width: 260px;
-    margin: 20px auto 28px;
-  }
-  .bg-target { position: static; transform: none; }
 }

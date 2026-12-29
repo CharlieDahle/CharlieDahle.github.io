@@ -5,6 +5,7 @@ import LoadingBar from "../../components/LoadingBar/LoadingBar";
 import SignIn from "../Budget/SignIn";
 import SortStack from "../Budget/SortStack";
 import { colorOf } from "../Budget/palette";
+import { PHONE, useMedia } from "../Budget/useMedia";
 import SearchBar from "./SearchBar";
 import { CustomEditor, TransactionEditor } from "./Editors";
 import LedgerTable from "./LedgerTable";
@@ -75,6 +76,10 @@ function LedgerApp({ token, onSignOut }) {
     const saved = localStorage.getItem(VIEW_KEY);
     return VIEWS.some(([id]) => id === saved) ? saved : "category";
   });
+  // The table is too wide for a phone, so there it shows as the list by date.
+  const phone = useMedia(PHONE);
+  const views = phone ? VIEWS.filter(([id]) => id !== "table") : VIEWS;
+  const viewing = phone && view === "table" ? "date" : view;
   const [editing, setEditing] = useState(null); // an item's key, or "new"
   const [sorting, setSorting] = useState(null); // { pile, done } while the cards are open
   const [syncing, setSyncing] = useState(false);
@@ -238,8 +243,8 @@ function LedgerApp({ token, onSignOut }) {
               categories={data.categories}
             >
               <div className="lg-tabs" role="group" aria-label="View">
-                {VIEWS.map(([id, label]) => (
-                  <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+                {views.map(([id, label]) => (
+                  <button key={id} aria-pressed={viewing === id} onClick={() => setView(id)}>
                     {label}
                   </button>
                 ))}
@@ -277,9 +282,9 @@ function LedgerApp({ token, onSignOut }) {
 
             {shown.length === 0 ? (
               <p className="lg-empty">{searching ? "Nothing matches." : "Nothing here yet."}</p>
-            ) : view === "table" ? (
+            ) : viewing === "table" ? (
               <LedgerTable items={shown} editing={editing} onPick={pick} editorFor={editorFor} />
-            ) : view === "date" ? (
+            ) : viewing === "date" ? (
               <Days items={shown} editing={editing} onPick={pick} editorFor={editorFor} />
             ) : (
               <Groups
@@ -365,7 +370,6 @@ function Totals({ items, categories, searching }) {
   const of = (type) => sumCents(items.filter((i) => i.type === type)) / 100;
   const moneyIn = of("in");
   const spent = 0 - of("spent"); // not -of(), which shows nothing spent as "-$0.00"
-  const transfers = of("transfer");
   const net = Math.round((moneyIn - spent) * 100) / 100;
   // The part of Spent that isn't settled at the bank.
   const partOf = (test) => -sumCents(items.filter((i) => i.type === "spent" && test(i))) / 100;
@@ -400,10 +404,6 @@ function Totals({ items, categories, searching }) {
         <div>
           <dt>Net</dt>
           <dd className={net < 0 ? "is-negative" : ""}>{signed(net)}</dd>
-        </div>
-        <div className="is-aside">
-          <dt>Transfers</dt>
-          <dd>{transfers === 0 ? money.format(0) : signed(transfers)}</dd>
         </div>
       </dl>
       {/* What came in only means something next to all the spending, not a search's worth. */}

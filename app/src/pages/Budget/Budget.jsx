@@ -9,6 +9,7 @@ import ImportStatement from "./ImportStatement";
 import LoadingBar from "../../components/LoadingBar/LoadingBar";
 import SignIn from "./SignIn";
 import { colorOf, FAMILIES, GENERAL_COLOR } from "./palette";
+import { TOUCH, useMedia } from "./useMedia";
 import "@fontsource-variable/archivo/wdth.css";
 import "./Budget.css";
 import "../Ledger/Ledger.css";
@@ -317,7 +318,11 @@ function BudgetApp({ token, onSignOut }) {
 
 function MoneyList({ items, month, onDelete }) {
   const [open, setOpen] = useState(false);
+  const touch = useMedia(TOUCH);
   if (!items?.length) return null;
+
+  // By finger Delete is always showing and easy to hit, and there's no undo.
+  const remove = (m) => (!touch || window.confirm(`Delete ${m.name}, ${signed(m.amount)}?`)) && onDelete(m.id);
 
   return (
     <section className="bg-section">
@@ -335,7 +340,7 @@ function MoneyList({ items, month, onDelete }) {
                 <li key={m.id} className="lg-row bg-row has-date is-fixed">
                   <span className="lg-date">{shortDate(m.happened_on)}</span>
                   <span className="bg-name">{m.name}</span>
-                  <button className="bg-link is-danger bg-on-hover" onClick={() => onDelete(m.id)}>
+                  <button className="bg-link is-danger bg-on-hover" onClick={() => remove(m)}>
                     Delete
                   </button>
                   <span className="bg-amount">{signed(m.amount)}</span>
@@ -654,14 +659,16 @@ function ItemEditor({ initial, categories, withDate, placeholder, submitText, re
   const [busy, setBusy] = useState(false);
   const nameRef = useRef(null);
   const formRef = useRef(null);
+  const touch = useMedia(TOUCH);
 
   // When editing a row, clicking anywhere outside it closes the editor without saving.
+  // By finger that would lose changes to a stray tap, so there's a Cancel button instead.
   useEffect(() => {
-    if (!onCancel) return;
+    if (!onCancel || touch) return;
     const close = (e) => !formRef.current?.contains(e.target) && onCancel();
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
-  }, [onCancel]);
+  }, [onCancel, touch]);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const check = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.checked }));
 
@@ -711,7 +718,7 @@ function ItemEditor({ initial, categories, withDate, placeholder, submitText, re
         placeholder={placeholder || "Name"}
         value={form.name}
         onChange={set("name")}
-        autoFocus={!resetAfterSubmit}
+        autoFocus={!resetAfterSubmit && !touch}
         aria-label="Name"
       />
       <select
@@ -739,6 +746,11 @@ function ItemEditor({ initial, categories, withDate, placeholder, submitText, re
         <button className="bg-btn" disabled={!valid || busy}>
           {submitText}
         </button>
+        {onCancel && touch && (
+          <button type="button" className="bg-link" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
         {onDelete && (
           <button type="button" className="bg-link is-danger" onClick={onDelete}>
             Delete
@@ -790,8 +802,9 @@ function MoreMenu({ items }) {
   useEffect(() => {
     if (!open) return;
     const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    // Not mousedown: iPhones don't send it for taps on blank space.
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
   return (
@@ -921,8 +934,9 @@ function ColorPicker({ category, categories, onPick }) {
   useEffect(() => {
     if (!open) return;
     const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    // Not mousedown: iPhones don't send it for taps on blank space.
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
   return (

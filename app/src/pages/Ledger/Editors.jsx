@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TOUCH, useMedia } from "../Budget/useMedia";
 import { longDate, parseMoney } from "./ledger";
 
 // `none` is what the blank choice is called; null leaves it out.
@@ -121,6 +122,7 @@ export function CustomEditor({ initial, categories, onSave, onDelete, onCancel }
     recurring: initial.recurring,
   });
   const [busy, setBusy] = useState(false);
+  const touch = useMedia(TOUCH);
   const amount = parseMoney(form.amount);
   const valid = form.name.trim() && amount > 0 && form.date;
   const run = async (fn) => {
@@ -143,7 +145,7 @@ export function CustomEditor({ initial, categories, onSave, onDelete, onCancel }
           Name
           <input
             className="bg-input"
-            autoFocus
+            autoFocus={!(touch && onDelete)} // opening one to look shouldn't bring up the keyboard
             maxLength={100}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
