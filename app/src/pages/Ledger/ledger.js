@@ -25,6 +25,13 @@ export const shortDate = (iso) =>
   format(iso, { month: "short", day: "numeric", ...(iso.slice(0, 4) !== today().slice(0, 4) && { year: "numeric" }) });
 export const longDate = (iso) => format(iso, { month: "short", day: "numeric", year: "numeric" });
 
+export function ago(iso) {
+  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso)) / 60000));
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)}h ago`;
+  return `${Math.round(minutes / 1440)} days ago`;
+}
+
 // Reads "$1,234.50" as 1234.5. Blank or junk becomes NaN.
 export function parseMoney(text) {
   const cleaned = String(text).replace(/[$,\s]/g, "");

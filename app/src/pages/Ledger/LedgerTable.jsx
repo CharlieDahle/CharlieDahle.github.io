@@ -50,14 +50,15 @@ export default function LedgerTable({ items, editing, onPick, editorFor }) {
           </tr>
         </thead>
         <tbody>
-          {sorted.map((i) => (
+          {sorted.map((i, n) => (
             <Fragment key={i.key}>
-              <tr className={editing === i.key ? "is-open" : ""} onClick={() => onPick(i)}>
+              <tr className={n % 2 ? "" : "is-band"} onClick={() => onPick(i)}>
                 <td className="lg-nowrap">{shortDate(i.date)}</td>
                 <td>
                   <button className="lg-name-btn" aria-expanded={editing === i.key}>
                     {i.name}
                   </button>
+                  {i.pending && <span className="lg-tag"> pending</span>}
                 </td>
                 <td className="lg-bank-text">{i.bank_text || <span className="lg-tag">custom</span>}</td>
                 <td>{i.category}</td>

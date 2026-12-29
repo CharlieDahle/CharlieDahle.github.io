@@ -14,6 +14,7 @@ import { AnimatePresence } from "framer-motion";
 import DrumMachineApp from "./components/DrumMachineApp/DrumMachineApp.jsx";
 import Home from "./pages/Home/Home.jsx";
 import AnimatedPage from "./AnimatedPage.jsx";
+import LoadingBar from "./components/LoadingBar/LoadingBar.jsx";
 import { useAppStore } from "./stores";
 
 // Import the auth pages
@@ -25,8 +26,7 @@ import Play from "./pages/Play/Play.jsx";
 import Music from "./pages/Music/Music.jsx";
 import { startVisit, trackView } from "./utils/visitTracker.js";
 // Loaded only when opened, so their chart and PDF libraries stay out of the main bundle.
-const Budget = lazy(() => import("./pages/Budget/Budget.jsx"));
-const Ledger = lazy(() => import("./pages/Ledger/Ledger.jsx"));
+const BudgetPages = lazy(() => import("./pages/BudgetPages.jsx"));
 const Visits = lazy(() => import("./pages/Visits/Visits.jsx"));
 
 // Logs each visit and every page change (see utils/visitTracker.js).
@@ -78,11 +78,15 @@ function ProtectedRoute({ children, requireAuth = true }) {
 function AppRouter() {
   const location = useLocation();
 
+  // The budget pages count as one here, so the page animation only plays when
+  // entering or leaving them, not between them.
+  const pageKey = location.pathname.startsWith("/budget") ? "/budget" : location.pathname;
+
   return (
     <div style={{ position: "relative", minHeight: "100vh" }}>
       <VisitTracker />
       <AnimatePresence mode="wait">
-        <Routes location={location} key={location.pathname}>
+        <Routes location={location} key={pageKey}>
           <Route
             path="/"
             element={
@@ -160,22 +164,11 @@ function AppRouter() {
           />
 
           <Route
-            path="/budget"
+            path="/budget/*"
             element={
               <AnimatedPage>
-                <Suspense fallback={null}>
-                  <Budget />
-                </Suspense>
-              </AnimatedPage>
-            }
-          />
-
-          <Route
-            path="/budget/ledger"
-            element={
-              <AnimatedPage>
-                <Suspense fallback={null}>
-                  <Ledger />
+                <Suspense fallback={<LoadingBar />}>
+                  <BudgetPages />
                 </Suspense>
               </AnimatedPage>
             }
