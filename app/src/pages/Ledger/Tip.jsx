@@ -5,7 +5,7 @@ export default function Tip({ text, children, ...rest }) {
   const { show, hide, hover, tip } = useTip(text);
   return (
     <>
-      <button type="button" {...hover} onFocus={show} onBlur={hide} {...rest}>
+      <button type="button" {...hover} onClick={show} onFocus={show} onBlur={hide} {...rest}>
         {children}
       </button>
       {tip}

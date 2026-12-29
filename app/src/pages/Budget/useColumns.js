@@ -23,13 +23,13 @@ export function useColumns() {
   // null puts a column back to its default width.
   const resize = (key, width) => setWidths((w) => ({ ...w, [key]: width ?? DEFAULTS[key] }));
 
-  // Grid style for a row with these columns. The name column fills what's left
+  // Grid sizes for a row with these columns, as variables so phones can lay rows out their own way. The name column fills what's left
   // but never gets narrower than its set width; past the window's width the table scrolls.
   const layout = (keys, { check = false } = {}) => {
     const tracks = keys.map((k) => (k === "name" ? `minmax(${widths.name}px, 1fr)` : `${widths[k]}px`));
     if (check) tracks.unshift(`${CHECK}px`);
     const min = keys.reduce((sum, k) => sum + widths[k], check ? CHECK : 0) + GAP * (tracks.length - 1);
-    return { gridTemplateColumns: tracks.join(" "), minWidth: min };
+    return { "--columns": tracks.join(" "), "--min-width": `${min}px` };
   };
 
   return { resize, layout };

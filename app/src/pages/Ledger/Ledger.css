@@ -118,7 +118,7 @@ body:has(.lg-page) { min-width: 0; background: #fff; }
 .lg-totals { margin: 36px 0 48px; }
 .lg-totals dl {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-auto-flow: column;
   justify-content: space-between;
   gap: 20px 32px;
   margin: 0;
@@ -139,7 +139,6 @@ body:has(.lg-page) { min-width: 0; background: #fff; }
   font-variant-numeric: tabular-nums;
 }
 .lg-totals dd.is-negative { color: var(--red); }
-.lg-totals .is-aside dd { font-weight: 350; color: var(--quiet); }
 .lg-totals dd.lg-sub { font-size: 14px; font-weight: 400; font-stretch: 100%; letter-spacing: 0; color: var(--quiet); }
 
 .lg-went {
@@ -376,7 +375,7 @@ body:has(.lg-page) { min-width: 0; background: #fff; }
 }
 
 @media (max-width: 960px) {
-  .lg-totals dl { grid-template-columns: repeat(2, auto); justify-content: start; gap: 20px 56px; }
+  .lg-totals dl { grid-auto-flow: row; grid-template-columns: repeat(2, auto); justify-content: start; gap: 20px 56px; }
 }
 @media (max-width: 720px) {
   .lg-page .bg-wrap { padding: 16px 16px 64px; }
@@ -394,5 +393,4 @@ body:has(.lg-page) { min-width: 0; background: #fff; }
   .lg-row,
   .lg-groups .lg-row { grid-template-columns: 58px minmax(0, 1fr) auto; padding: 0 12px; }
   .lg-row-category { display: none; }
-  .lg-page .bg-desk { padding: 4px 12px 20px; }
 }

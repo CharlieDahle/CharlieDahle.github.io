@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue } from "framer-motion";
 import { useTip } from "../Ledger/useTip";
 import { colorOf } from "./palette";
+import SortTaps from "./SortTaps";
+import { TOUCH, useMedia } from "./useMedia";
 
 const MAX_TEXTS = 5;
 
@@ -25,10 +27,16 @@ const center = (el) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 
+// Dragging needs a mouse and some room; by finger, categories are tapped instead.
+export default function SortStack({ doneText = "Review", ...props }) {
+  const Sorter = useMedia(TOUCH) ? SortTaps : SortDesk;
+  return <Sorter doneText={doneText} {...props} />;
+}
+
 // Charges one at a time, like a stack of paper, with the categories around it.
 // Drag the top one onto a category, or click the category. If a group has
 // `bankTexts`, hovering its card shows them: the bank's own words for it.
-export default function SortStack({ groups, position, categories, onSort, onUndo, onDone, onCreate, doneText = "Review" }) {
+function SortDesk({ groups, position, categories, onSort, onUndo, onDone, onCreate, doneText }) {
   const group = groups[position];
   const targets = useRef(new Map());
   const slotRef = useRef(null);

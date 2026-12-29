@@ -1,0 +1,171 @@
+/* The budget, ledger and investments pages on a phone. BudgetPages.jsx loads
+   this after the pages' own styles, so it wins over them. */
+
+/* ── Fingers: phones either way up, and tablets ── */
+@media (max-width: 720px), (hover: none) {
+  /* Safari zooms the page in on any field with text under 16px. */
+  .lg-page .bg-input,
+  .lg-page .bg-field input,
+  .lg-page .bg-income { font-size: 16px; }
+
+  .lg-page .bg-input,
+  .lg-page .bg-field input,
+  .lg-page .bg-btn,
+  .lg-page .bg-tab,
+  .lg-tabs button { height: 44px; }
+  .lg-steps button:not(.bg-link) { width: 44px; height: 44px; }
+  .lg-row,
+  .lg-switch,
+  .lg-page label.lg-tick,
+  .lg-page .bg-paid,
+  .bg-split label,
+  .bg-bank-chip { min-height: 44px; }
+  .lg-group { min-height: 48px; }
+  .lg-status summary,
+  .iv-table summary,
+  .bg-bank-pending > summary { padding: 12px 0; }
+  .lg-page input[type="checkbox"]:not([role="switch"]) { flex: none; width: 20px; height: 20px; margin: 0; }
+
+  /* Small things keep their look and get a bigger area to hit. */
+  .lg-page .bg-link,
+  .bg-color-btn,
+  .lg-top a,
+  .lg-top button { position: relative; }
+  .lg-page .bg-link::after,
+  .bg-color-btn::after,
+  .lg-top a::after,
+  .lg-top button::after { content: ""; position: absolute; inset: -12px -6px; }
+  .bg-color-btn::after { inset: -12px -8px -12px -12px; }
+
+  /* Safari sizes and centers dates its own way. */
+  .lg-page input[type="date"] { appearance: none; -webkit-appearance: none; min-width: 0; }
+  .lg-page input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+
+  /* Adding or editing an expense. */
+  .bg-editor,
+  .bg-editor.has-date { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .bg-editor > [aria-label="Name"] { order: 1; grid-column: 1 / -1; }
+  .bg-editor > [aria-label="Date"],
+  .bg-editor > [aria-label="Category"] { order: 2; }
+  .bg-editor > [aria-label="Amount"] { order: 3; }
+  .bg-editor.has-date > [aria-label="Category"] { order: 4; grid-column: 1 / -1; }
+  .bg-editor > .bg-split { order: 5; }
+  .bg-editor > .bg-editor-actions { order: 6; grid-column: 1 / -1; gap: 20px; }
+  .bg-editor-actions .bg-more { margin-left: auto; }
+
+  .bg-swatches { grid-auto-flow: row; grid-template: none / repeat(6, 36px); gap: 6px; }
+  .bg-swatch { width: 36px; height: 36px; }
+
+  .lg-tip { max-width: min(330px, calc(100vw - 16px)); }
+
+  /* Dialogs fill the screen, and the page behind them stays put. */
+  body:has(.bg-modal-backdrop) { overflow: hidden; }
+  .bg-modal-backdrop { padding: 0; }
+  .lg-page .bg-modal { max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+  .lg-page .bg-modal-head { padding: 14px 16px 10px; }
+  .bg-modal-body { flex: 1; min-height: 0; padding: 4px 16px 16px; overscroll-behavior: contain; }
+  .bg-import-pick { flex: 1; padding: 8px 16px 32px; overscroll-behavior: contain; }
+  .bg-modal-foot { padding: 10px 16px; }
+}
+
+/* ── Sorting by tapping (SortTaps.jsx) ── */
+.bg-taps { display: flex; flex-direction: column; gap: 14px; }
+.bg-taps-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 4px;
+  background: var(--band);
+  font-size: 14px;
+}
+.bg-taps-card > :nth-child(n + 3) { grid-column: 1 / -1; }
+.bg-taps-name { font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+.bg-taps-amount { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bg-taps-bank { font-stretch: 80%; color: var(--quiet); overflow-wrap: anywhere; }
+.bg-taps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; gap: 8px; }
+.bg-taps-grid button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 12px;
+  border: 1px solid #c3cec5;
+  border-radius: 4px;
+  background: var(--paper);
+  text-align: left;
+  line-height: 1.2;
+}
+.bg-taps-grid button:active { background: var(--band-deep); }
+.bg-taps-grid button:disabled { opacity: 0.4; }
+.bg-taps-grid .is-new { border-style: dashed; }
+.bg-taps-new { display: flex; align-items: center; gap: 14px; }
+.bg-taps-new .bg-input { flex: 1; }
+.bg-taps-foot > div { display: flex; align-items: center; gap: 28px; min-height: 44px; }
+.bg-taps-foot .bg-link:disabled { opacity: 0.4; }
+.bg-taps-last { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+
+/* ── Narrow: a phone held upright ── */
+@media (max-width: 720px) {
+  /* The site and Sign out on one line, the pages under it. */
+  .lg-top { justify-content: space-between; gap: 14px 16px; }
+  .lg-top nav { order: 1; flex: 1 0 100%; gap: 0; border-radius: 4px; background: var(--band); }
+  .lg-top nav a { flex: 1; padding: 11px 4px; border-radius: 4px; text-align: center; }
+  .lg-top nav a::after { content: none; }
+  .lg-top nav [aria-current] { background: var(--band-deep); }
+  .lg-top-more { display: none; }
+  .lg-head { margin-top: 24px; }
+
+  /* Tabs run the full width; search shares its line with Filters. */
+  .lg-when .lg-tabs,
+  .lg-search-main .lg-tabs { flex: 1 0 100%; }
+  .lg-tabs button { flex: 1; padding: 0 8px; }
+  .lg-search-main .bg-input { flex: 1 1 180px; }
+
+  /* There's no hovering to see the rest of a name, so names wrap. */
+  .lg-row { padding-block: 6px; }
+  .lg-name { flex-wrap: wrap; gap: 0 10px; }
+  .lg-row .lg-name-btn,
+  .bg-name { white-space: normal; overflow-wrap: anywhere; }
+  .lg-group { padding-block: 8px; }
+  .lg-days .lg-editor,
+  .lg-groups .lg-editor { margin-inline: 0; }
+  .lg-editor { padding: 14px; }
+
+  /* Budget rows: "Paid back" or Delete goes under the name. */
+  .lg-groups .lg-row.bg-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .lg-groups .lg-row.bg-row.has-date { grid-template-columns: 58px minmax(0, 1fr) auto; }
+  .bg-row > span:empty { display: none; }
+  .bg-row > .bg-amount { grid-row: 1; grid-column: -2 / -1; }
+  .bg-row > .bg-paid,
+  .bg-row > .bg-on-hover { grid-row: 2; grid-column: -3 / -2; justify-self: start; }
+  .bg-row > .bg-on-hover { margin: 6px 0 8px; }
+
+  /* Import review: each row becomes a small stack. */
+  .bg-col-heads { display: none; }
+  .bg-import-row { grid-template-columns: 24px minmax(0, 1fr) auto; min-width: 0; gap: 8px 12px; padding: 12px 0; }
+  .bg-import-row > input[type="checkbox"] { grid-area: 1 / 1; }
+  .bg-import-row > .bg-date { grid-area: 1 / 2; }
+  .bg-import-row > .bg-amount { grid-area: 1 / 3; }
+  .bg-import-row > .bg-input { grid-column: 2 / -1; }
+  .bg-import-row.is-charge { grid-template-columns: minmax(0, 1fr) auto; }
+  .bg-import-row.is-charge > .bg-import-name { grid-area: 1 / 1; white-space: normal; }
+  .bg-import-row.is-charge > .bg-amount { grid-area: 1 / 2; }
+  .bg-import-row.is-charge > .bg-date { grid-area: 2 / 1; }
+  .bg-import-row.is-charge > .bg-quiet { grid-area: 2 / 2; }
+  .bg-import-row.is-charge > .bg-input { grid-column: 1 / -1; }
+  .bg-import-section h3 { flex-wrap: wrap; }
+  .bg-modal-foot { flex-wrap: wrap; }
+  .bg-modal-foot .bg-btn { flex: 1; }
+  .bg-past-row > .bg-past-confirm { grid-column: 1 / -1; flex-wrap: wrap; gap: 12px 20px; }
+
+  /* The charge and the buttons stay put; only the categories scroll. */
+  .bg-modal-body.bg-sort { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 6px; }
+  .bg-sort .bg-taps { flex: 1; min-height: 0; }
+  .bg-sort .bg-taps-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .bg-taps-foot { margin-top: auto; }
+
+  .iv-holding { row-gap: 0; }
+}

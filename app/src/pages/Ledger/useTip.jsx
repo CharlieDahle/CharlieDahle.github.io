@@ -18,7 +18,11 @@ export function useTip(text) {
   useEffect(() => {
     if (!at) return;
     window.addEventListener("scroll", hide, true);
-    return () => window.removeEventListener("scroll", hide, true);
+    window.addEventListener("pointerdown", hide, true); // a finger never "leaves"
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("pointerdown", hide, true);
+    };
   }, [at]);
 
   return {
